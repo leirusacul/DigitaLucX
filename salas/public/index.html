@@ -7,7 +7,7 @@
  <form class="panel" id="createForm" autocomplete="off">
   <h2>Crear una sala</h2>
   <label for="rname">Nombre de la sala</label>
-  <input type="text" id="rname" maxlength="40" placeholder="Ej: Noche de cine" required>
+  <input type="text" id="rname" autocomplete="off" maxlength="40" placeholder="Ej: Noche de cine" required>
   <label for="rpw">Clave <span class="mut">(opcional)</span></label>
   <input type="password" id="rpw" maxlength="64" placeholder="Déjala vacía si no quieres clave" autocomplete="new-password">
   <div class="err" id="createErr"></div>
@@ -17,7 +17,7 @@
  <form class="panel" id="joinForm" autocomplete="off">
   <h2>Entrar a una sala</h2>
   <label for="code">Código de 4 letras o link</label>
-  <input type="text" id="code" class="codein" placeholder="ABCD" inputmode="text" autocapitalize="characters" spellcheck="false" required>
+  <input type="text" id="code" autocomplete="off" class="codein" placeholder="ABCD" inputmode="text" autocapitalize="characters" spellcheck="false" required>
   <div class="err" id="joinErr"></div>
   <button class="btn" id="joinBtn">Entrar</button>
   <small class="mut">Si la sala tiene clave, te la pedirá. El dueño debe aceptarte para que entres.</small>
