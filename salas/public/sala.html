@@ -9,7 +9,7 @@
   <div class="top">
    <button class="btn sec" id="copy">🔗 Copiar link</button>
    <div class="grow"><input type="text" id="ytUrl" placeholder="Pega un link de YouTube…"><button class="btn" id="ytGo">Reproducir</button></div>
-   <select id="quality" title="Calidad de la transmisión" style="display:none"><option value="low">480p · ahorra datos</option><option value="med">720p</option><option value="high">1080p · máx. calidad</option></select><span id="qstat" style="display:none;font-size:12px;color:var(--mut)"></span>
+   <select id="quality" title="Calidad de la transmisión" style="display:none"><option value="low">480p · ahorra datos</option><option value="med">720p</option><option value="sharp">1080p nítido · 24 fps (cine)</option><option value="high">1080p fluido · 30 fps</option></select>
    <button class="btn red" id="share">🖥 Transmitir pantalla</button>
    <span id="callBtns"><button class="btn sec" id="callAudio" title="Llamada de voz con la sala">🎙 Voz</button><button class="btn sec" id="callVideo" title="Videollamada con la sala">📹 Video</button></span>
    <span id="callCtl" style="display:none"><button class="btn sec" id="mic" title="Micrófono">🎙</button><button class="btn sec" id="cam" title="Cámara">📹</button><button class="btn red" id="leave">📞 Salir</button></span>
@@ -22,7 +22,7 @@
    <button class="btn" id="tap">🔊 Toca para reproducir con sonido</button>
    <div id="callBar"></div>
   </div>
-  <div id="stageBar"><button id="mute" title="Silenciar">🔊</button><input type="range" id="vol" min="0" max="100" value="100" title="Volumen de la película"><span class="grow"></span><button id="cine" title="Modo cine (Esc para salir)">🎬</button><button id="full" title="Pantalla completa">⛶</button></div>
+  <div id="stageBar"><button id="mute" title="Silenciar">🔊</button><input type="range" id="vol" min="0" max="100" value="100" title="Volumen de la película"><span id="stat" title="Calidad de la transmisión"></span><span class="grow"></span><button id="cine" title="Modo cine (Esc para salir)">🎬</button><button id="full" title="Pantalla completa">⛶</button></div>
   </div>
  </div>
  <aside class="side"><h3>En la sala</h3><div id="peers"></div><h3>Chat</h3><div id="chat"></div>

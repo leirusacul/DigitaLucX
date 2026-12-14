@@ -2,12 +2,12 @@
   const $ = (id) => document.getElementById(id);
   const code = location.pathname.split('/').pop();
   const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
-  const QUALITY = { low: { h: 480, fps: 24, kbps: 1500 }, med: { h: 720, fps: 30, kbps: 4000 }, high: { h: 1080, fps: 30, kbps: 8000 } };
+  const QUALITY = { low: { h: 480, fps: 24, kbps: 1500 }, med: { h: 720, fps: 30, kbps: 4000 }, high: { h: 1080, fps: 30, kbps: 8000 }, sharp: { h: 1080, fps: 24, kbps: 8000, hint: 'detail', deg: 'maintain-resolution' } };
 
   let ws, myId = null, myName = '', peers = new Map(), mode = 'none';
   let player = null, ytReady = false, pendingYt = null, ytLoaded = null;
   let applying = false, lastCtrl = 0, lastT = 0, lastCheck = 0;
-  let localStream = null, sharerId = null, quality = localStorage.getItem('calidad') || 'high';
+  let localStream = null, sharerId = null, quality = localStorage.getItem('calidad2') || 'sharp';
   const outPcs = new Map(); // sharer -> viewer pcs
   let inPc = null, inQueue = [];
   let vol = +(localStorage.getItem('volumen') ?? 100), muted = false;
@@ -137,30 +137,42 @@
     pc.getSenders().forEach((s) => {
       if (!s.track || s.track.kind !== 'video') return;
       const p = s.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-      p.encodings[0].maxBitrate = q.kbps * 1000; p.encodings[0].maxFramerate = q.fps;
+      p.encodings[0].maxBitrate = q.kbps * 1000; p.encodings[0].maxFramerate = q.fps; if (q.deg) p.degradationPreference = q.deg;
       s.setParameters(p).catch(() => {});
     });
   }
   function applyQuality() {
     if (!localStream) return;
     const q = QUALITY[quality], vt = localStream.getVideoTracks()[0];
-    if (vt) { vt.contentHint = 'motion'; vt.applyConstraints({ height: { max: q.h }, frameRate: { max: q.fps } }).catch(() => {}); }
+    if (vt) { vt.contentHint = q.hint || 'motion'; vt.applyConstraints({ height: { max: q.h }, frameRate: { max: q.fps } }).catch(() => {}); }
     outPcs.forEach(setBitrate);
   }
   $('quality').value = quality;
-  $('quality').onchange = () => { quality = $('quality').value; localStorage.setItem('calidad', quality); applyQuality(); [...outPcs.keys()].forEach(onViewerRequest); toast('Calidad de transmisión: ' + $('quality').selectedOptions[0].text); };
+  $('quality').onchange = () => { quality = $('quality').value; localStorage.setItem('calidad2', quality); applyQuality(); [...outPcs.keys()].forEach(onViewerRequest); toast('Calidad de transmisión: ' + $('quality').selectedOptions[0].text); };
 
-  // Indicador para el que transmite: qué resolución/tasa sale realmente y qué la limita
-  let lastBytes = 0, lastTs = 0;
+  // Indicador de calidad para quien transmite (lo que sale) y para quien mira (lo que llega)
+  let lastB = 0, lastTs = 0, lastLost = 0, lastPk = 0;
   setInterval(async () => {
-    if (!localStream || !outPcs.size) { $('qstat').textContent = ''; lastBytes = 0; return; }
-    const pc = outPcs.values().next().value; let o = null;
-    try { (await pc.getStats()).forEach((r) => { if (r.type === 'outbound-rtp' && r.kind === 'video') o = r; }); } catch { return; }
-    if (!o) return;
-    const kbps = lastBytes && o.timestamp > lastTs ? Math.round(((o.bytesSent - lastBytes) * 8) / (o.timestamp - lastTs)) : 0;
-    lastBytes = o.bytesSent; lastTs = o.timestamp;
-    const why = { bandwidth: 'tu subida de internet', cpu: 'tu computadora' }[o.qualityLimitationReason];
-    $('qstat').textContent = (o.frameHeight || '?') + 'p · ' + Math.round(o.framesPerSecond || 0) + ' fps · ' + (kbps / 1000).toFixed(1) + ' Mbps' + (why ? ' · limitado por ' + why : '');
+    const st = $('stat'), pc = localStream ? outPcs.values().next().value : (mode === 'screen' ? inPc : null);
+    if (!pc) { st.textContent = ''; lastB = 0; return; }
+    let v = null, rtt = null;
+    try { (await pc.getStats()).forEach((r) => { if ((r.type === 'outbound-rtp' || r.type === 'inbound-rtp') && r.kind === 'video') v = r; if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime) rtt = r.currentRoundTripTime; }); } catch { return; }
+    if (!v) return;
+    const bytes = v.bytesSent ?? v.bytesReceived ?? 0;
+    const kbps = lastB && v.timestamp > lastTs ? Math.round(((bytes - lastB) * 8) / (v.timestamp - lastTs)) : 0;
+    lastB = bytes; lastTs = v.timestamp;
+    let txt = (localStream ? 'Envías ' : 'Recibes ') + (v.frameHeight || '?') + 'p · ' + Math.round(v.framesPerSecond || 0) + ' fps · ' + (kbps / 1000).toFixed(1) + ' Mbps';
+    let warn = false;
+    if (v.type === 'inbound-rtp') {
+      const dl = (v.packetsLost || 0) - lastLost, dp = (v.packetsReceived || 0) - lastPk; lastLost = v.packetsLost || 0; lastPk = v.packetsReceived || 0;
+      const loss = dp + dl > 0 ? Math.round((100 * dl) / (dp + dl)) : 0;
+      txt += ' · pérdida ' + Math.max(0, loss) + '%'; warn = loss > 3;
+    } else {
+      const why = { bandwidth: 'tu subida de internet', cpu: 'tu computadora' }[v.qualityLimitationReason];
+      if (why) { txt += ' · limitado por ' + why; warn = true; }
+    }
+    if (rtt) txt += ' · ping ' + Math.round(rtt * 1000) + ' ms';
+    st.textContent = txt; st.style.color = warn ? '#ff9f5c' : '';
   }, 2000);
 
   async function startShare() {
@@ -185,7 +197,7 @@
   }
   function setShareBtn() {
     $('share').textContent = localStream ? '⏹ Dejar de transmitir' : '🖥 Transmitir pantalla';
-    $('quality').style.display = localStream ? '' : 'none'; $('qstat').style.display = localStream ? '' : 'none';
+    $('quality').style.display = localStream ? '' : 'none';
   }
 
   async function onViewerRequest(from) { // soy el que transmite
