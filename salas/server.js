@@ -9,8 +9,7 @@ const PORT = process.env.PORT || 3000;
 const MAX_PEERS = 12, MAX_WAITING = 20, ROOM_IDLE_MS = 15 * 60e3, REJOIN_MS = 6 * 3600e3;
 const CODE_RE = /^[A-Z]{4}$/;
 
-// ---------- errores del protocolo HTMPCP/5.3 (protocols.digitalucx.com) ----------
-const PROTO = 'HTMPCP/5.3', PROTO_NAME = 'Hyper Text Mate Pot Control Protocol';
+// ---------- errores: se usan los códigos de error de HTMPCP (protocols.digitalucx.com); la app no implementa el protocolo ----------
 const HT = {
   405: ['Method Not Allowed', 'method_not_allowed', 'Todavía no te cebaron: esperá a que el dueño te acepte.'],
   409: ['Yerba Exhausted', 'yerba_exhausted', 'La yerba ya se lavó: el cebador no aceptó tu entrada.'],
@@ -20,10 +19,10 @@ const HT = {
   433: ['Empty Thermo', 'empty_thermo', 'Se acabó el agua del termo: demasiados intentos, esperá un rato.'],
   500: ['Internal Cebador Error', 'internal_cebador_error', 'El cebador tuvo un problema interno. No es tu culpa: probá de nuevo en unos segundos.'],
 };
-const htBody = (code, message, extra) => ({ protocol: PROTO, protocol_name: PROTO_NAME, status: code, state: HT[code][1], message: message || HT[code][2], error: message || HT[code][2], timestamp: new Date().toISOString(), ...extra });
-// El código HTTP real queda en la línea de estado; el HTMPCP va en el cuerpo y en las cabeceras X-Mate-*.
+const htBody = (code, message, extra) => ({ status: code, state: HT[code][1], message: message || HT[code][2], error: message || HT[code][2], timestamp: new Date().toISOString(), ...extra });
+// El código HTTP real queda en la línea de estado; el código de error va en el cuerpo.
 function htErr(res, http, code, message, extra) {
-  return res.status(http).set({ 'X-Mate-Protocol': PROTO, 'X-Mate-Protocol-Name': PROTO_NAME, 'X-Mate-State': HT[code][1] }).json(htBody(code, message, extra));
+  return res.status(http).json(htBody(code, message, extra));
 }
 
 const app = express();
