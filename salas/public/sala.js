@@ -2,26 +2,32 @@
   const $ = (id) => document.getElementById(id);
   const code = location.pathname.split('/').pop();
   const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
+  const QUALITY = { low: { h: 480, fps: 24, kbps: 1200 }, med: { h: 720, fps: 30, kbps: 2800 }, high: { h: 1080, fps: 30, kbps: 6000 } };
 
   let ws, myId = null, myName = '', peers = new Map(), mode = 'none';
   let player = null, ytReady = false, pendingYt = null, ytLoaded = null;
   let applying = false, lastCtrl = 0, lastT = 0, lastCheck = 0;
-  let localStream = null, sharerId = null;
+  let localStream = null, sharerId = null, quality = localStorage.getItem('calidad') || 'med';
   const outPcs = new Map(); // sharer -> viewer pcs
   let inPc = null, inQueue = [];
+  let vol = +(localStorage.getItem('volumen') ?? 100), muted = false;
+  // llamada
+  let callStream = null, inCall = false, myCall = { mic: true, cam: false };
+  const callPcs = new Map(), callMembers = new Map(), tiles = new Map();
 
   // ---------- util ----------
-  const toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2500); };
+  const toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); };
   const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function addMsg(html, cls = '') { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; $('chat').append(d); $('chat').scrollTop = 1e9; }
   function renderPeers() {
     $('peers').innerHTML = '';
-    const all = [[myId, myName + ' (tú)'], ...[...peers].map(([i, n]) => [i, n])];
+    const all = [[myId, myName + ' (tú)'], ...peers];
     for (const [id, n] of all) {
       const c = document.createElement('span');
+      const talking = id === myId ? inCall : callMembers.has(id);
       c.className = 'chip' + (id === myId ? ' me' : '') + (id === sharerId ? ' live' : '');
-      c.textContent = (id === sharerId ? '📺 ' : '') + n; $('peers').append(c);
+      c.textContent = (id === sharerId ? '📺 ' : '') + (talking ? '📞 ' : '') + n; $('peers').append(c);
     }
   }
   const ytId = (u) => { const m = u.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/); return m ? m[1] : (/^[\w-]{11}$/.test(u) ? u : null); };
@@ -35,11 +41,28 @@
     if (m !== 'youtube' && ytReady && player && player.pauseVideo) { applying = true; player.pauseVideo(); setTimeout(() => applying = false, 500); }
   }
 
+  // ---------- volumen, pantalla completa, modo cine ----------
+  function applyVol() {
+    const v = $('screen');
+    v.volume = vol / 100;
+    v.muted = localStream ? true : muted; // tu propia transmisión siempre muda (evita eco)
+    if (ytReady && player && player.setVolume) { player.setVolume(vol); muted ? player.mute() : player.unMute(); }
+    $('mute').textContent = muted || vol === 0 ? '🔇' : '🔊';
+  }
+  $('vol').value = vol;
+  $('vol').oninput = () => { vol = +$('vol').value; muted = false; localStorage.setItem('volumen', vol); applyVol(); };
+  $('mute').onclick = () => { muted = !muted; applyVol(); };
+  if (!document.fullscreenEnabled) $('full').style.display = 'none';
+  $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.querySelector('.stage').requestFullscreen().catch(() => {}));
+  const cine = (on) => { document.body.classList.toggle('cine', on); $('cine').textContent = on ? '🗗' : '🎬'; };
+  $('cine').onclick = () => cine(!document.body.classList.contains('cine'));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cine(false); });
+
   // ---------- YouTube ----------
   window.onYouTubeIframeAPIReady = () => {
     player = new YT.Player('yt', {
       width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin },
-      events: { onReady: () => { ytReady = true; if (pendingYt) { const p = pendingYt; pendingYt = null; loadYt(p.videoId, p.time, p.playing); } }, onStateChange: onYtState },
+      events: { onReady: () => { ytReady = true; applyVol(); if (pendingYt) { const p = pendingYt; pendingYt = null; loadYt(p.videoId, p.time, p.playing); } }, onStateChange: onYtState },
     });
   };
   function loadYt(videoId, time = 0, playing = true) {
@@ -47,7 +70,7 @@
     showMode('youtube'); ytLoaded = videoId;
     lock(1500);
     if (playing) player.loadVideoById(videoId, time); else player.cueVideoById(videoId, time);
-    lastT = time; lastCheck = Date.now();
+    lastT = time; lastCheck = Date.now(); applyVol();
   }
   function lock(ms) { applying = true; clearTimeout(lock.t); lock.t = setTimeout(() => applying = false, ms); }
   function onYtState(e) {
@@ -64,7 +87,6 @@
     if (action === 'play') player.playVideo(); else if (action === 'pause') player.pauseVideo();
     lastT = time; lastCheck = Date.now();
   }
-  // Detecta saltos (el usuario arrastró la barra) y manda ticks anti-deriva
   setInterval(() => {
     if (mode !== 'youtube' || !ytReady || !player || !player.getPlayerState || applying) return;
     const st = player.getPlayerState(), playing = st === YT.PlayerState.PLAYING;
@@ -80,6 +102,25 @@
   }, 5000);
 
   // ---------- Transmisión de pantalla (WebRTC) ----------
+  const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  function setBitrate(pc) {
+    const q = QUALITY[quality];
+    pc.getSenders().forEach((s) => {
+      if (!s.track || s.track.kind !== 'video') return;
+      const p = s.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+      p.encodings[0].maxBitrate = q.kbps * 1000; p.encodings[0].maxFramerate = q.fps;
+      s.setParameters(p).catch(() => {});
+    });
+  }
+  function applyQuality() {
+    if (!localStream) return;
+    const q = QUALITY[quality], vt = localStream.getVideoTracks()[0];
+    if (vt) { vt.contentHint = 'motion'; vt.applyConstraints({ height: { max: q.h }, frameRate: { max: q.fps } }).catch(() => {}); }
+    outPcs.forEach(setBitrate);
+  }
+  $('quality').value = quality;
+  $('quality').onchange = () => { quality = $('quality').value; localStorage.setItem('calidad', quality); applyQuality(); toast('Calidad de transmisión: ' + $('quality').selectedOptions[0].text); };
+
   async function startShare() {
     if (!canShare) return;
     toast('Haz clic en una pestaña o pantalla para elegirla y luego en "Compartir". Marca el audio.');
@@ -88,7 +129,8 @@
     } catch { return; }
     localStream.getVideoTracks()[0].addEventListener('ended', stopShare);
     sharerId = myId; send({ t: 'share-start' });
-    const v = $('screen'); v.srcObject = localStream; v.muted = true; v.play().catch(() => {});
+    const v = $('screen'); v.srcObject = localStream; applyVol(); v.play().catch(() => {});
+    applyQuality();
     showMode('screen'); renderPeers(); setShareBtn();
     if (!localStream.getAudioTracks().length) toast('Sin audio: al compartir elige una PESTAÑA de Chrome y marca "Compartir audio de la pestaña".');
   }
@@ -97,9 +139,12 @@
     localStream.getTracks().forEach((t) => t.stop()); localStream = null;
     outPcs.forEach((pc) => pc.close()); outPcs.clear();
     send({ t: 'share-stop' }); sharerId = null;
-    $('screen').srcObject = null; showMode(ytLoaded ? 'youtube' : 'none'); renderPeers(); setShareBtn();
+    $('screen').srcObject = null; showMode(ytLoaded ? 'youtube' : 'none'); renderPeers(); setShareBtn(); applyVol();
   }
-  function setShareBtn() { $('share').textContent = localStream ? '⏹ Dejar de transmitir' : '🖥 Transmitir pantalla'; }
+  function setShareBtn() {
+    $('share').textContent = localStream ? '⏹ Dejar de transmitir' : '🖥 Transmitir pantalla';
+    $('quality').style.display = localStream ? '' : 'none';
+  }
 
   async function onViewerRequest(from) { // soy el que transmite
     if (!localStream) return;
@@ -109,16 +154,18 @@
     pc.onicecandidate = (e) => e.candidate && send({ t: 'signal', to: from, data: { cand: e.candidate } });
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) outPcs.delete(from); };
     await pc.setLocalDescription(await pc.createOffer());
+    setBitrate(pc);
     send({ t: 'signal', to: from, data: { sdp: pc.localDescription } });
   }
   function requestStream() { if (sharerId && sharerId !== myId) send({ t: 'signal', to: sharerId, data: { request: true } }); }
   async function onSignal(from, d) {
+    if (d.k === 'call') return onCallSignal(from, d);
     if (d.request) return onViewerRequest(from);
     if (d.sdp && d.sdp.type === 'offer') { // viewer
       inPc?.close(); inQueue = [];
       inPc = new RTCPeerConnection(ICE);
       inPc.ontrack = (e) => {
-        const v = $('screen'); v.srcObject = e.streams[0]; v.muted = false; showMode('screen');
+        const v = $('screen'); v.srcObject = e.streams[0]; showMode('screen'); applyVol();
         v.play().catch(() => { v.muted = true; v.play().catch(() => {}); $('tap').style.display = 'block'; });
       };
       inPc.onicecandidate = (e) => e.candidate && send({ t: 'signal', to: from, data: { cand: e.candidate } });
@@ -133,7 +180,118 @@
       if (pc && pc.remoteDescription) pc.addIceCandidate(d.cand).catch(() => {}); else if (!localStream) inQueue.push(d.cand);
     }
   }
-  $('tap').onclick = () => { const v = $('screen'); v.muted = false; v.play(); $('tap').style.display = 'none'; };
+  $('tap').onclick = () => { muted = false; applyVol(); $('screen').play(); $('tap').style.display = 'none'; };
+
+  // ---------- Llamada de voz / video de la sala ----------
+  function addTile(id, name, stream, self) {
+    let t = tiles.get(id);
+    if (!t) {
+      t = document.createElement('div'); t.className = 'tile' + (self ? ' me' : '');
+      t.innerHTML = '<video autoplay playsinline></video><div class="av"></div><div class="nm"></div>';
+      $('callBar').append(t); tiles.set(id, t);
+    }
+    const v = t.querySelector('video');
+    if (v.srcObject !== stream) v.srcObject = stream;
+    v.muted = !!self; // tu propia voz nunca se reproduce
+    t.querySelector('.av').textContent = (name || '?')[0].toUpperCase();
+    t.querySelector('.nm').textContent = name;
+    updateTile(id); v.play().catch(() => {});
+  }
+  function updateTile(id) {
+    const t = tiles.get(id); if (!t) return;
+    const st = id === myId ? myCall : callMembers.get(id) || { mic: true, cam: false };
+    t.classList.toggle('novid', !st.cam); t.classList.toggle('muted', !st.mic);
+  }
+  function removeTile(id) { tiles.get(id)?.remove(); tiles.delete(id); }
+  function dropCallPeer(id) { callPcs.get(id)?.pc.close(); callPcs.delete(id); removeTile(id); callMembers.delete(id); renderPeers(); }
+
+  function getCallPc(id, withTracks) {
+    let e = callPcs.get(id); if (e) return e.pc;
+    const pc = new RTCPeerConnection(ICE);
+    e = { pc, making: false, ignore: false, polite: myId > id }; callPcs.set(id, e); // negociación perfecta (evita choques de ofertas)
+    pc.onicecandidate = (ev) => ev.candidate && send({ t: 'signal', to: id, data: { k: 'call', cand: ev.candidate } });
+    pc.ontrack = (ev) => {
+      let st = ev.streams[0];
+      if (!st) { st = tiles.get(id)?.querySelector('video').srcObject || new MediaStream(); st.addTrack(ev.track); } // pista sin flujo asociado
+      addTile(id, peers.get(id) || 'Invitado', st);
+    };
+    pc.onnegotiationneeded = async () => {
+      try { e.making = true; await pc.setLocalDescription(); send({ t: 'signal', to: id, data: { k: 'call', sdp: pc.localDescription } }); }
+      catch (err) { console.warn(err); } finally { e.making = false; }
+    };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') pc.restartIce && pc.restartIce(); };
+    if (withTracks && callStream) callStream.getTracks().forEach((t) => pc.addTrack(t, callStream));
+    return pc;
+  }
+  async function onCallSignal(from, d) {
+    if (!inCall) return;
+    const pc = getCallPc(from, false), e = callPcs.get(from);
+    try {
+      if (d.sdp) {
+        const collision = d.sdp.type === 'offer' && (e.making || pc.signalingState !== 'stable');
+        e.ignore = !e.polite && collision; if (e.ignore) return;
+        await pc.setRemoteDescription(d.sdp);
+        if (d.sdp.type === 'offer') {
+          if (callStream) callStream.getTracks().forEach((t) => { if (!pc.getSenders().some((s) => s.track === t)) pc.addTrack(t, callStream); });
+          await pc.setLocalDescription();
+          send({ t: 'signal', to: from, data: { k: 'call', sdp: pc.localDescription } });
+        }
+      } else if (d.cand) {
+        try { await pc.addIceCandidate(d.cand); } catch (err) { if (!e.ignore) console.warn(err); }
+      }
+    } catch (err) { console.warn(err); }
+  }
+  async function joinCall(video) {
+    if (inCall) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Tu navegador no permite micrófono/cámara (se necesita HTTPS).');
+    try {
+      callStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: video ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } } : false,
+      });
+    } catch { return toast('No se pudo acceder al ' + (video ? 'micrófono/cámara' : 'micrófono') + '. Revisa los permisos del navegador.'); }
+    inCall = true; myCall = { mic: true, cam: !!video };
+    addTile(myId, myName + ' (tú)', callStream, true);
+    send({ t: 'call-join', ...myCall }); setCallUI(); renderPeers();
+  }
+  function leaveCall() {
+    if (!inCall) return;
+    callStream.getTracks().forEach((t) => t.stop()); callStream = null;
+    callPcs.forEach((e) => e.pc.close()); callPcs.clear();
+    [...tiles.keys()].forEach(removeTile);
+    inCall = false; send({ t: 'call-leave' }); setCallUI(); renderPeers();
+  }
+  function setCallUI() {
+    $('callBtns').style.display = inCall ? 'none' : ''; $('callCtl').style.display = inCall ? '' : 'none';
+    $('mic').textContent = myCall.mic ? '🎙' : '🔇'; $('cam').textContent = myCall.cam ? '📹' : '🚫';
+    $('mic').classList.toggle('red', !myCall.mic); $('cam').classList.toggle('red', !myCall.cam);
+  }
+  function pushCallState() { send({ t: 'call-state', ...myCall }); updateTile(myId); setCallUI(); }
+  async function setVideoTrack(track) { // enciende/apaga la cámara sin cortar la llamada
+    for (const { pc } of callPcs.values()) {
+      const tr = pc.getTransceivers().find((t) => t.receiver.track.kind === 'video');
+      if (tr) { if (track && tr.sender.setStreams) tr.sender.setStreams(callStream); await tr.sender.replaceTrack(track).catch(() => {}); if (track && (tr.direction === 'recvonly' || tr.direction === 'inactive')) tr.direction = 'sendrecv'; }
+      else if (track) pc.addTrack(track, callStream);
+    }
+  }
+  $('mic').onclick = () => { const t = callStream && callStream.getAudioTracks()[0]; if (!t) return; myCall.mic = !myCall.mic; t.enabled = myCall.mic; pushCallState(); };
+  $('cam').onclick = async () => {
+    if (!inCall) return;
+    if (myCall.cam) {
+      const t = callStream.getVideoTracks()[0]; t && (t.stop(), callStream.removeTrack(t));
+      myCall.cam = false; await setVideoTrack(null);
+    } else {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } } });
+        const t = s.getVideoTracks()[0]; callStream.addTrack(t); myCall.cam = true; await setVideoTrack(t);
+        addTile(myId, myName + ' (tú)', callStream, true);
+      } catch { return toast('No se pudo acceder a la cámara.'); }
+    }
+    pushCallState();
+  };
+  $('callAudio').onclick = () => joinCall(false);
+  $('callVideo').onclick = () => joinCall(true);
+  $('leave').onclick = leaveCall;
 
   // ---------- Conexión ----------
   function connect() {
@@ -144,13 +302,14 @@
       const m = JSON.parse(ev.data);
       switch (m.t) {
         case 'welcome':
-          myId = m.id; peers = new Map(m.peers.map((p) => [p.id, p.name])); sharerId = m.sharer; renderPeers();
+          myId = m.id; peers = new Map(m.peers.map((p) => [p.id, p.name])); sharerId = m.sharer;
+          (m.callPeers || []).forEach((p) => callMembers.set(p.id, { mic: p.mic, cam: p.cam })); renderPeers();
           addMsg('Entraste a la sala. Comparte el link con tus amigos 🎉', 'sys');
           if (m.mode === 'screen') { showMode('screen'); requestStream(); }
           else if (m.yt) loadYt(m.yt.videoId, m.yt.time, m.yt.playing);
           break;
         case 'peer-join': peers.set(m.id, m.name); renderPeers(); addMsg(esc(m.name) + ' entró', 'sys'); break;
-        case 'peer-leave': addMsg(esc(peers.get(m.id) || 'Alguien') + ' salió', 'sys'); peers.delete(m.id); outPcs.get(m.id)?.close(); outPcs.delete(m.id); renderPeers(); break;
+        case 'peer-leave': addMsg(esc(peers.get(m.id) || 'Alguien') + ' salió', 'sys'); outPcs.get(m.id)?.close(); outPcs.delete(m.id); dropCallPeer(m.id); peers.delete(m.id); renderPeers(); break;
         case 'yt-load':
           if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; outPcs.forEach((p) => p.close()); outPcs.clear(); $('screen').srcObject = null; setShareBtn(); }
           inPc?.close(); inPc = null; sharerId = null; renderPeers();
@@ -168,6 +327,11 @@
           sharerId = m.id; renderPeers(); showMode('screen'); addMsg(esc(peers.get(m.id) || 'Alguien') + ' está transmitiendo su pantalla 📺', 'sys'); requestStream(); break;
         case 'share-stop':
           sharerId = null; inPc?.close(); inPc = null; $('screen').srcObject = null; showMode(ytLoaded ? 'youtube' : 'none'); renderPeers(); addMsg('La transmisión terminó', 'sys'); break;
+        case 'call-peers': // me uní a la llamada: yo ofrezco a los que ya estaban
+          m.peers.forEach((p) => { callMembers.set(p.id, { mic: p.mic, cam: p.cam }); getCallPc(p.id, true); }); renderPeers(); break;
+        case 'call-join': callMembers.set(m.id, { mic: m.mic, cam: m.cam }); renderPeers(); addMsg(esc(peers.get(m.id) || 'Alguien') + ' se unió a la llamada 📞', 'sys'); break;
+        case 'call-leave': dropCallPeer(m.id); break;
+        case 'call-state': callMembers.set(m.id, { mic: m.mic, cam: m.cam }); updateTile(m.id); break;
         case 'signal': onSignal(m.from, m.data); break;
         case 'chat': addMsg('<b>' + esc(m.name) + ':</b> ' + esc(m.text)); break;
         case 'error': toast(m.msg); break;
@@ -176,7 +340,6 @@
   }
 
   // ---------- UI ----------
-  const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
   if (!canShare) { // celulares: solo pueden ver
     $('share').disabled = true; $('share').textContent = '📱 Desde el celular solo puedes ver';
     $('share').title = 'Para transmitir usa Chrome, Edge, Brave o Firefox en una computadora';
@@ -195,4 +358,5 @@
   $('ytUrl').onkeydown = (e) => e.key === 'Enter' && $('ytGo').click();
   $('share').onclick = () => (localStream ? stopShare() : startShare());
   $('chatForm').onsubmit = (e) => { e.preventDefault(); const t = $('chatIn').value.trim(); if (t) send({ t: 'chat', text: t }); $('chatIn').value = ''; };
+  setCallUI(); setShareBtn();
 })();

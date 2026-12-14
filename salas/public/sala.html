@@ -9,13 +9,18 @@
   <div class="top">
    <button class="btn sec" id="copy">🔗 Copiar link</button>
    <div class="grow"><input type="text" id="ytUrl" placeholder="Pega un link de YouTube…"><button class="btn" id="ytGo">Reproducir</button></div>
+   <select id="quality" title="Calidad de la transmisión" style="display:none"><option value="low">480p · ahorra datos</option><option value="med" selected>720p</option><option value="high">1080p · máx. calidad</option></select>
    <button class="btn red" id="share">🖥 Transmitir pantalla</button>
+   <span id="callBtns"><button class="btn sec" id="callAudio" title="Llamada de voz con la sala">🎙 Voz</button><button class="btn sec" id="callVideo" title="Videollamada con la sala">📹 Video</button></span>
+   <span id="callCtl" style="display:none"><button class="btn sec" id="mic" title="Micrófono">🎙</button><button class="btn sec" id="cam" title="Cámara">📹</button><button class="btn red" id="leave">📞 Salir</button></span>
   </div>
   <div class="stage">
    <div class="empty" id="empty"><div><h2>La sala está lista</h2><p>Pega un video de YouTube arriba o transmite tu pantalla<br>(Netflix, Disney+, Max, Prime… desde tu cuenta).<br><small>Consejo: elige la <b>pestaña</b> de la película y marca "compartir audio". Transmitir desde el celular no es posible, pero sí puedes verla.</small></p></div></div>
    <div id="yt"></div>
    <video id="screen" playsinline></video>
    <button class="btn" id="tap">🔊 Toca para reproducir con sonido</button>
+   <div id="callBar"></div>
+   <div id="stageBar"><button id="mute" title="Silenciar">🔊</button><input type="range" id="vol" min="0" max="100" value="100" title="Volumen de la película"><span class="grow"></span><button id="cine" title="Modo cine (Esc para salir)">🎬</button><button id="full" title="Pantalla completa">⛶</button></div>
   </div>
  </div>
  <aside class="side"><h3>En la sala</h3><div id="peers"></div><h3>Chat</h3><div id="chat"></div>

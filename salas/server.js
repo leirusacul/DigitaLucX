@@ -38,7 +38,7 @@ wss.on('connection', (ws) => {
       if (room) return;
       code = String(m.room || '').replace(/[^a-z0-9-]/gi, '').slice(0, 32);
       if (!code) return;
-      if (!rooms.has(code)) rooms.set(code, { peers: new Map(), sharer: null, yt: null, mode: 'none' });
+      if (!rooms.has(code)) rooms.set(code, { peers: new Map(), sharer: null, yt: null, mode: 'none', call: new Set() });
       room = rooms.get(code);
       if (room.peers.size >= 12) { send(ws, { t: 'error', msg: 'La sala está llena (máx. 12).' }); return ws.close(); }
       me = crypto.randomBytes(4).toString('hex');
@@ -47,6 +47,7 @@ wss.on('connection', (ws) => {
       send(ws, {
         t: 'welcome', id: me, mode: room.mode, sharer: room.sharer,
         peers: [...room.peers].filter(([i]) => i !== me).map(([id, p]) => ({ id, name: p.name })),
+        callPeers: [...room.call].map((id) => ({ id, ...room.peers.get(id).state })),
         yt: room.yt ? { ...room.yt, time: currentTime(room.yt) } : null,
       });
       broadcast(room, { t: 'peer-join', id: me, name }, me);
@@ -96,6 +97,25 @@ wss.on('connection', (ws) => {
         if (target) send(target.ws, { t: 'signal', from: me, data: m.data });
         break;
       }
+      case 'call-join': { // llamada de voz/video de la sala (malla WebRTC entre participantes)
+        const me_ = room.peers.get(me);
+        me_.state = { mic: m.mic !== false, cam: !!m.cam };
+        const others = [...room.call].filter((i) => i !== me).map((id) => ({ id, ...room.peers.get(id).state }));
+        room.call.add(me);
+        send(ws, { t: 'call-peers', peers: others });
+        broadcast(room, { t: 'call-join', id: me, ...me_.state }, me);
+        break;
+      }
+      case 'call-leave':
+        if (room.call.delete(me)) broadcast(room, { t: 'call-leave', id: me }, me);
+        break;
+      case 'call-state': {
+        const p = room.peers.get(me);
+        if (!room.call.has(me)) return;
+        p.state = { mic: !!m.mic, cam: !!m.cam };
+        broadcast(room, { t: 'call-state', id: me, ...p.state }, me);
+        break;
+      }
       case 'chat': {
         const text = String(m.text || '').slice(0, 500);
         if (text) broadcast(room, { t: 'chat', from: me, name: room.peers.get(me).name, text });
@@ -107,6 +127,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     if (!room || !me) return;
     room.peers.delete(me);
+    room.call.delete(me);
     if (room.sharer === me) { room.sharer = null; room.mode = room.yt ? 'youtube' : 'none'; broadcast(room, { t: 'share-stop', id: me }); }
     broadcast(room, { t: 'peer-leave', id: me });
     if (room.peers.size === 0) rooms.delete(code);
