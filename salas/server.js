@@ -93,7 +93,7 @@ app.post('/api/rooms', (req, res) => {
   rooms.set(code, {
     code, name, pw: pw ? hashPw(pw) : null, ownerToken,
     peers: new Map(), waiting: new Map(), tokens: new Map(), call: new Set(),
-    sharer: null, yt: null, mode: 'none', emptySince: Date.now(),
+    sharer: null, yt: null, mode: 'none', queue: [], ready: null, cdUntil: 0, emptySince: Date.now(),
   });
   res.json({ code, ownerToken });
 });
@@ -121,7 +121,7 @@ function welcome(r, c) {
     mode: r.mode, sharer: r.sharer,
     peers: [...r.peers].filter(([i]) => i !== c.id).map(([id, p]) => ({ id, name: p.name, owner: p.owner })),
     callPeers: [...r.call].map((id) => ({ id, ...r.peers.get(id).state })),
-    yt: r.yt ? { ...r.yt, time: currentTime(r.yt) } : null,
+    yt: r.yt ? { ...r.yt, time: currentTime(r.yt) } : null, queue: r.queue,
     waiting: c.owner ? [...r.waiting.values()].map((w) => ({ id: w.id, name: w.name })) : [],
   };
 }
@@ -134,6 +134,14 @@ function admit(r, c) {
   send(c.ws, welcome(r, c));
   broadcast(r, { t: 'peer-join', id: c.id, name: c.name, owner: c.owner }, c.id);
   if (c.owner) pingWaiting(r);
+}
+
+const REACTIONS = ['😂', '❤️', '😮', '👏', '🔥', '😢'];
+function checkReady(r) {
+  if (!r.ready) return;
+  const n = [...r.ready.set].filter((id) => r.peers.has(id)).length, total = r.peers.size;
+  for (const p of r.peers.values()) send(p.ws, { t: 'ready-state', n, total });
+  if (n >= total) { const by = r.ready.by; r.ready = null; for (const p of r.peers.values()) send(p.ws, { t: 'ready-all', by }); }
 }
 
 wss.on('connection', (ws, req) => {
@@ -224,6 +232,47 @@ wss.on('connection', (ws, req) => {
         send(ws, { t: 'yt-load', videoId, by: c.id });
         break;
       }
+      case 'yt-queue': { // cualquiera puede sumar videos a la cola (máx. 20)
+        const videoId = String(m.videoId || '').slice(0, 20);
+        if (!videoId || room.queue.length >= 20) return;
+        room.queue.push({ videoId, by: c.name });
+        broadcast(room, { t: 'queue', queue: room.queue }); send(ws, { t: 'queue', queue: room.queue });
+        break;
+      }
+      case 'yt-queue-del': { // el dueño o quien lo sumó puede sacarlo
+        const i = Number(m.index), q = room.queue[i];
+        if (!q || !(c.owner || q.by === c.name)) return;
+        room.queue.splice(i, 1);
+        broadcast(room, { t: 'queue', queue: room.queue }); send(ws, { t: 'queue', queue: room.queue });
+        break;
+      }
+      case 'yt-next': { // terminó el video (lo avisan todos; solo vale el primero) o alguien pide el siguiente
+        if (!room.queue.length || (m.from && (!room.yt || room.yt.videoId !== m.from))) return;
+        const nx = room.queue.shift();
+        room.sharer = null; room.mode = 'youtube';
+        room.yt = { videoId: nx.videoId, playing: true, time: 0, at: Date.now() };
+        for (const p of room.peers.values()) { send(p.ws, { t: 'yt-load', videoId: nx.videoId, by: c.id }); send(p.ws, { t: 'queue', queue: room.queue }); }
+        break;
+      }
+      case 'countdown': { // cuenta regresiva 3-2-1 sincronizada; al llegar a 0 la primera persona que la inició da play
+        if (Date.now() < room.cdUntil) return;
+        room.cdUntil = Date.now() + 3500;
+        for (const p of room.peers.values()) send(p.ws, { t: 'countdown', by: c.id });
+        break;
+      }
+      case 'ready-ask': {
+        room.ready = { by: c.id, set: new Set([c.id]) };
+        for (const p of room.peers.values()) send(p.ws, { t: 'ready-ask', by: c.id, name: c.name });
+        checkReady(room);
+        break;
+      }
+      case 'ready': if (room.ready) { room.ready.set.add(c.id); checkReady(room); } break;
+      case 'react': { // reacciones con emoji flotante
+        if (!REACTIONS.includes(m.emoji) || Date.now() - (c.lastReact || 0) < 150) return;
+        c.lastReact = Date.now();
+        for (const p of room.peers.values()) send(p.ws, { t: 'react', emoji: m.emoji, id: c.id });
+        break;
+      }
       case 'yt-ctrl': {
         if (!room.yt) return;
         const time = Number(m.time) || 0;
@@ -285,6 +334,7 @@ wss.on('connection', (ws, req) => {
     r.peers.delete(c.id); r.call.delete(c.id);
     if (r.sharer === c.id) { r.sharer = null; r.mode = r.yt ? 'youtube' : 'none'; broadcast(r, { t: 'share-stop', id: c.id }); }
     broadcast(r, { t: 'peer-leave', id: c.id });
+    checkReady(r);
     if (c.owner) pingWaiting(r);
     if (r.peers.size === 0) r.emptySince = Date.now();
   });

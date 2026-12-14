@@ -18,3 +18,10 @@ Por defecto solo usa STUN. Para sumar un servidor TURN, definí estas variables 
 
 ## Co-dueños y expulsiones
 El dueño puede nombrar co-dueño (👑) o expulsar (✖) desde la lista "En la sala". Un co-dueño puede aceptar gente, silenciar a todos y expulsar, y conserva el rol si recarga.
+
+## Más funciones
+- **Cola de videos de YouTube** (➕ Cola): cualquiera suma, pasa solo al siguiente; el dueño o quien lo sumó puede sacarlo.
+- **Cuenta regresiva** (⏱) y **¿Listos?** (✋): cuando todos responden arranca la cuenta y quien la inició da play.
+- **Reacciones** con emoji flotante y aviso con sonido de mensajes nuevos si estás en modo cine, pantalla completa o en otra pestaña.
+- **App instalable (PWA)** y pantalla completa horizontal en el celular.
+- Huevo de pascua: cinco toques al logo de la portada.

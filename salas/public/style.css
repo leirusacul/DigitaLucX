@@ -93,3 +93,12 @@ input[type=password]:focus{border-color:var(--acc)}
 .tile.me .tmute{display:none}.tile.lm{outline:2px solid var(--acc2)}
 @media(max-width:700px){.lobbygrid{grid-template-columns:1fr}}
 .chipbtn{background:none;border:0;color:inherit;cursor:pointer;padding:0 2px;font-size:12px;opacity:.7}.chipbtn:hover{opacity:1}
+
+.qrow{padding:3px 0;font-size:13px}.qt{word-break:break-word}
+#floaty{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#floaty .fl{position:absolute;bottom:8px;font-size:34px;animation:flo 2.6s ease-out forwards}
+@keyframes flo{from{transform:translateY(0);opacity:1}to{transform:translateY(-260px);opacity:0}}
+#cd{display:none;position:absolute;inset:0;place-items:center;font-size:140px;font-weight:800;color:#fff;text-shadow:0 0 30px #000;pointer-events:none;background:rgba(0,0,0,.35)}
+#reacts button{padding:4px 6px!important;font-size:15px!important}
+#stageBar #ready,#stageBar #count{font-size:13px}
+#ask{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--panel2);padding:10px 16px;border-radius:12px;z-index:10;box-shadow:0 6px 24px #0008}

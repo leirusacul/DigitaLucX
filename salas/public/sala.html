@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Peli y Mate</title><link rel="stylesheet" href="/style.css"></head>
+<title>Peli y Mate</title><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0e0f14"><link rel="apple-touch-icon" href="/icon-192.png"></head>
 <body>
 <div id="gate"><form class="box" id="gateForm"><h2 id="gateTitle">🎬 Entrar a la sala</h2>
 <p class="mut" id="gateRoom" style="margin:0 0 10px"></p>
@@ -29,7 +29,7 @@
   <div class="top">
    <span id="roomInfo" title="Nombre y código de la sala"><b id="roomName"></b> <button class="btn sec codechip" id="copyCode" title="Copiar código">····</button></span>
    <button class="btn sec" id="copy">🔗 Link</button>
-   <div class="grow"><input type="text" id="ytUrl" placeholder="Pega un link de YouTube…"><button class="btn" id="ytGo">Reproducir</button></div>
+   <div class="grow"><input type="text" id="ytUrl" placeholder="Pega un link de YouTube…"><button class="btn" id="ytGo">Reproducir</button><button class="btn sec" id="ytQ" title="Sumar a la cola">➕ Cola</button></div>
    <select id="quality" title="Calidad de la transmisión" style="display:none"><option value="low">480p · ahorra datos</option><option value="med">720p</option><option value="sharp">1080p nítido · 24 fps (cine)</option><option value="high">1080p fluido · 30 fps</option></select>
    <button class="btn red" id="share">🖥 Transmitir pantalla</button>
    <span id="callBtns"><button class="btn sec" id="callAudio" title="Llamada de voz con la sala">🎙 Voz</button><button class="btn sec" id="callVideo" title="Videollamada con la sala">📹 Video</button></span>
@@ -43,14 +43,15 @@
    <div id="yt"></div>
    <video id="screen" playsinline></video>
    <button class="btn" id="tap">🔊 Toca para reproducir con sonido</button>
-   <div id="callBar"></div>
+   <div id="callBar"></div><div id="floaty"></div><div id="cd"></div>
   </div>
-  <div id="stageBar"><button id="mute" title="Silenciar">🔊</button><input type="range" id="vol" min="0" max="100" value="100" title="Volumen de la película"><span id="stat" title="Calidad de la transmisión"></span><span class="grow"></span><button id="cine" title="Modo cine (Esc para salir)">🎬</button><button id="full" title="Pantalla completa">⛶</button></div>
+  <div id="stageBar"><button id="mute" title="Silenciar">🔊</button><input type="range" id="vol" min="0" max="100" value="100" title="Volumen de la película"><span id="stat" title="Calidad de la transmisión"></span><span class="grow"></span><span id="reacts"></span><button id="ready" title="Preguntar si están listos">✋ ¿Listos?</button><button id="count" title="Cuenta regresiva 3, 2, 1 y play">⏱</button><button id="cine" title="Modo cine (Esc para salir)">🎬</button><button id="full" title="Pantalla completa">⛶</button></div>
   </div>
  </div>
- <aside class="side"><div id="reqs"></div><h3>En la sala</h3><div id="peers"></div><h3>Chat</h3><div id="chat"></div>
+ <aside class="side"><div id="reqs"></div><h3>En la sala</h3><div id="peers"></div><div id="qbox" style="display:none"><h3>Cola de videos</h3><div id="queue"></div></div><h3>Chat</h3><div id="chat"></div>
   <form class="send" id="chatForm"><input type="text" id="chatIn" placeholder="Escribe un mensaje…" maxlength="500" autocomplete="off"><button class="btn">➤</button></form></aside>
 </div><div id="toast"></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script src="/htmpcp.js"></script>
-<script src="/sala.js"></script></body></html>
+<script src="/sala.js"></script>
+<script>if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{})</script></body></html>

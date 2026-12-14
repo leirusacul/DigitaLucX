@@ -65,7 +65,7 @@
   $('vol').oninput = () => { vol = +$('vol').value; muted = false; localStorage.setItem('volumen', vol); applyVol(); };
   $('mute').onclick = () => { muted = !muted; applyVol(); };
   if (!document.fullscreenEnabled) $('full').style.display = 'none';
-  $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('theater').requestFullscreen().catch(() => {}));
+  $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('theater').requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}));
   const cine = (on) => { document.body.classList.toggle('cine', on); $('cine').textContent = on ? '🗗' : '🎬'; };
   $('cine').onclick = () => cine(!document.body.classList.contains('cine'));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cine(false); });
@@ -93,6 +93,7 @@
     if (applying || mode !== 'youtube') return;
     const t = player.getCurrentTime();
     if (e.data === YT.PlayerState.PLAYING) { lastCtrl = Date.now(); send({ t: 'yt-ctrl', action: 'play', time: t }); lastT = t; lastCheck = Date.now(); }
+    else if (e.data === YT.PlayerState.ENDED) { if (ytLoaded) send({ t: 'yt-next', from: ytLoaded }); }
     else if (e.data === YT.PlayerState.PAUSED) { lastCtrl = Date.now(); send({ t: 'yt-ctrl', action: 'pause', time: t }); lastT = t; lastCheck = Date.now(); }
   }
   function remoteCtrl(action, time) {
@@ -476,7 +477,7 @@
           $('roomName').textContent = roomName; $('copyCode').textContent = code; document.title = roomName + ' · Peli y Mate';
           $('muteAll').style.display = isOwner ? '' : 'none';
           reqs.clear(); (m.waiting || []).forEach((w) => reqs.set(w.id, w.name)); renderReqs();
-          renderPeers();
+          renderPeers(); renderQueue(m.queue || []);
           addMsg(isOwner ? 'Eres el dueño de la sala 👑 Comparte el código <b>' + code + '</b> o el link. Tú decides quién entra.' : 'Entraste a la sala 🎉', 'sys');
           if (m.mode === 'screen') { showMode('screen'); requestStream(); }
           else if (m.yt) loadYt(m.yt.videoId, m.yt.time, m.yt.playing);
@@ -518,7 +519,19 @@
         case 'call-leave': dropCallPeer(m.id); break;
         case 'call-state': callMembers.set(m.id, { mic: m.mic, cam: m.cam }); updateTile(m.id); break;
         case 'signal': onSignal(m.from, m.data); break;
-        case 'chat': addMsg('<b>' + esc(m.name) + ':</b> ' + esc(m.text)); break;
+        case 'chat':
+          addMsg('<b>' + esc(m.name) + ':</b> ' + esc(m.text));
+          if (m.from !== myId && (document.hidden || document.body.classList.contains('cine') || document.fullscreenElement)) { beep(); toast('💬 ' + m.name + ': ' + m.text.slice(0, 80)); }
+          break;
+        case 'queue': renderQueue(m.queue); break;
+        case 'countdown': runCountdown(m.by === myId); break;
+        case 'react': floatEmoji(m.emoji); break;
+        case 'ready-ask':
+          if (m.by === myId) break;
+          beep(); { document.getElementById('ask')?.remove(); const d = document.createElement('div'); d.id = 'ask'; d.append(m.name + ' pregunta: ¿están listos? ✋ '); const b = document.createElement('button'); b.className = 'btn'; b.textContent = '✅ Estoy listo'; b.onclick = () => { send({ t: 'ready' }); d.remove(); toast('Avisaste que estás listo ✅'); }; d.append(b); document.body.append(d); setTimeout(() => d.remove(), 20000); }
+          break;
+        case 'ready-state': toast('Listos: ' + m.n + ' de ' + m.total + ' ✅'); break;
+        case 'ready-all': toast('¡Están todos listos! 🎉'); if (m.by === myId) send({ t: 'countdown' }); break;
         case 'error': toast(m.code ? HT.msg(m.code, m.msg) : m.msg); break;
       }
     };
@@ -529,6 +542,45 @@
     send({ t: 'leave' }); sessionStorage.removeItem('rj_' + code);
     setTimeout(() => { try { ws && ws.close(); } catch { /* ya cerrado */ } location.href = '/'; }, 150);
   }
+
+  // ---------- cola de videos ----------
+  const titles = new Map();
+  function ytTitle(id, el) {
+    if (titles.has(id)) { el.textContent = titles.get(id); return; }
+    el.textContent = 'youtu.be/' + id;
+    fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id)).then((r) => r.json()).then((j) => { if (j.title) { titles.set(id, j.title); el.textContent = j.title; } }).catch(() => {});
+  }
+  function renderQueue(q) {
+    $('qbox').style.display = q.length ? '' : 'none'; $('queue').innerHTML = '';
+    q.forEach((v, i) => {
+      const row = document.createElement('div'); row.className = 'qrow';
+      const t = document.createElement('span'); t.className = 'qt'; ytTitle(v.videoId, t);
+      const by = document.createElement('small'); by.className = 'mut'; by.textContent = ' · ' + v.by;
+      row.append((i + 1) + '. ', t, by);
+      if (isOwner || v.by === myName) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chipbtn'; b.textContent = '✖'; b.title = 'Sacar de la cola'; b.onclick = () => send({ t: 'yt-queue-del', index: i }); row.append(' ', b); }
+      $('queue').append(row);
+    });
+  }
+
+  // ---------- cuenta regresiva, ¿listos? y reacciones ----------
+  function runCountdown(mine) {
+    if (mine && mode === 'youtube' && ytReady && player) { lock(800); player.pauseVideo(); }
+    let n = 3; const el = $('cd'); el.style.display = 'grid'; el.textContent = n; beep();
+    const iv = setInterval(() => {
+      n--;
+      if (n > 0) { el.textContent = n; beep(); return; }
+      clearInterval(iv); el.textContent = '▶'; setTimeout(() => (el.style.display = 'none'), 700);
+      if (mine && mode === 'youtube' && ytReady && player) player.playVideo(); // quien la inició da play y todos lo siguen
+    }, 1000);
+  }
+  function floatEmoji(emoji) {
+    const e = document.createElement('span'); e.className = 'fl'; e.textContent = emoji; e.style.left = 8 + Math.random() * 80 + '%';
+    $('floaty').append(e); setTimeout(() => e.remove(), 2600);
+  }
+  ['😂', '❤️', '😮', '👏', '🔥', '😢'].forEach((em) => { const b = document.createElement('button'); b.textContent = em; b.title = 'Reaccionar'; b.onclick = () => send({ t: 'react', emoji: em }); $('reacts').append(b); });
+  $('count').onclick = () => send({ t: 'countdown' });
+  $('ready').onclick = () => { send({ t: 'ready-ask' }); toast('Preguntaste si están listos ✋'); };
+  $('ytQ').onclick = () => { const id = ytId($('ytUrl').value.trim()); if (!id) return toast('Link de YouTube no válido'); send({ t: 'yt-queue', videoId: id }); $('ytUrl').value = ''; };
 
   // ---------- UI ----------
   if (!canShare) { // celulares: solo pueden ver
