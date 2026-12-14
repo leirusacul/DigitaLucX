@@ -92,3 +92,4 @@ input[type=password]:focus{border-color:var(--acc)}
 .tile .tmute{position:absolute;top:4px;left:4px;border:0;border-radius:8px;background:#000a;color:#fff;padding:2px 6px;font-size:13px;cursor:pointer;opacity:.85}
 .tile.me .tmute{display:none}.tile.lm{outline:2px solid var(--acc2)}
 @media(max-width:700px){.lobbygrid{grid-template-columns:1fr}}
+.chipbtn{background:none;border:0;color:inherit;cursor:pointer;padding:0 2px;font-size:12px;opacity:.7}.chipbtn:hover{opacity:1}

@@ -1,7 +1,8 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const code = location.pathname.split('/').pop().toUpperCase();
-  const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
+  let ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
+  fetch('/api/ice').then((r) => r.json()).then((j) => { if (j.iceServers) ICE = j; }).catch(() => {}); // suma TURN si el servidor lo tiene configurado
   const QUALITY = { low: { h: 480, fps: 24, kbps: 1500 }, med: { h: 720, fps: 30, kbps: 4000 }, high: { h: 1080, fps: 30, kbps: 8000 }, sharp: { h: 1080, fps: 24, kbps: 8000, hint: 'detail', deg: 'maintain-resolution' } };
 
   let ws, myId = null, myName = '', peers = new Map(), mode = 'none';
@@ -34,6 +35,11 @@
       const talking = id === myId ? inCall : callMembers.has(id);
       c.className = 'chip' + (id === myId ? ' me' : '') + (id === sharerId ? ' live' : '');
       c.textContent = (owners.has(id) ? '👑 ' : '') + (id === sharerId ? '📺 ' : '') + (talking ? '📞 ' : '') + n; $('peers').append(c);
+      if (isOwner && id !== myId && !owners.has(id)) { // el dueño puede nombrar co-dueño o expulsar
+        const mk = (txt, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chipbtn'; b.textContent = txt; b.title = title; b.onclick = fn; c.append(' ', b); };
+        mk('👑', 'Nombrar co-dueño', () => confirm('¿Nombrar co-dueño a ' + n + '? Va a poder aceptar gente, silenciar y expulsar.') && send({ t: 'promote', id }));
+        mk('✖', 'Expulsar de la sala', () => confirm('¿Expulsar a ' + n + ' de la sala?') && send({ t: 'kick', id }));
+      }
     }
   }
   const ytId = (u) => { const m = u.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/); return m ? m[1] : (/^[\w-]{11}$/.test(u) ? u : null); };
@@ -479,6 +485,11 @@
         }
         case 'wait-add': reqs.set(m.id, m.name); renderReqs(); beep(); toast(m.name + ' quiere entrar a la sala'); break;
         case 'wait-remove': reqs.delete(m.id); renderReqs(); break;
+        case 'kicked': leaving = true; sessionStorage.removeItem('rj_' + code); sessionStorage.setItem('flash_' + code, HT.msg(409, 'La yerba ya se lavó: el cebador te sacó de la sala.')); location.reload(); break;
+        case 'owner-add':
+          owners.add(m.id); peers.has(m.id) && addMsg(esc(peers.get(m.id)) + ' ahora es co-dueño 👑', 'sys');
+          if (m.id === myId) { isOwner = true; $('muteAll').style.display = ''; reqs.clear(); (m.waiting || []).forEach((w) => reqs.set(w.id, w.name)); renderReqs(); addMsg('Ahora sos co-dueño 👑: podés aceptar gente, silenciar y expulsar.', 'sys'); }
+          renderPeers(); break;
         case 'mute-all':
           if (inCall && myCall.mic) { const t = callStream.getAudioTracks()[0]; if (t) t.enabled = false; myCall.mic = false; pushCallState(); toast('El dueño silenció a todos 🔇 (puedes activar tu micrófono otra vez)'); }
           break;
@@ -552,6 +563,7 @@
     const tok = localStorage.getItem('own_' + code), rj = sessionStorage.getItem('rj_' + code), needPw = info.hasPassword && !tok && !rj;
     $('pwIn').style.display = needPw ? '' : 'none'; $('pwIn').required = needPw;
     $('nameIn').value = localStorage.getItem('nombre') || '';
+    const flash = sessionStorage.getItem('flash_' + code); if (flash) { sessionStorage.removeItem('flash_' + code); $('gateErr').textContent = flash; }
     if ((tok || rj) && $('nameIn').value) { myName = $('nameIn').value; $('gate').style.display = 'none'; connect(); }
   })();
   setCallUI(); setShareBtn(); setPvBtns();

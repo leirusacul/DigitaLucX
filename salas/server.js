@@ -67,6 +67,21 @@ app.use(express.json({ limit: '2kb' }));
 app.use((err, _req, res, next) => (err && err.status < 500 ? htErr(res, err.status, 422) : next(err)));
 app.get('/health', (_req, res) => res.send('ok'));
 
+// Servidores ICE: STUN siempre; TURN si está configurado por variables de entorno (TURN_URLS + TURN_USERNAME/TURN_CREDENTIAL, o TURN_SECRET de coturn)
+app.get('/api/ice', (_req, res) => {
+  const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  const urls = String(process.env.TURN_URLS || '').split(',').map((u) => u.trim()).filter(Boolean);
+  if (urls.length) {
+    if (process.env.TURN_SECRET) { // credenciales temporales de coturn (use-auth-secret)
+      const username = String(Math.floor(Date.now() / 1000) + 6 * 3600);
+      iceServers.push({ urls, username, credential: crypto.createHmac('sha1', process.env.TURN_SECRET).update(username).digest('base64') });
+    } else if (process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL) {
+      iceServers.push({ urls, username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL });
+    }
+  }
+  res.set('Cache-Control', 'no-store').json({ iceServers });
+});
+
 app.post('/api/rooms', (req, res) => {
   if (limited('create:' + req.ip, 10, 3600e3)) return htErr(res, 429, 433, 'Creaste demasiadas salas: se acabó el agua del termo. Probá más tarde.');
   if (rooms.size >= 2000) return htErr(res, 503, 430, 'La bombilla está tapada: el servidor está lleno, probá más tarde.');
@@ -115,7 +130,7 @@ function admit(r, c) {
   r.waiting.delete(c.id);
   r.peers.set(c.id, c); c.status = 'in'; r.emptySince = null;
   c.rejoin = crypto.randomBytes(16).toString('hex');
-  r.tokens.set(c.rejoin, { exp: Date.now() + REJOIN_MS });
+  r.tokens.set(c.rejoin, { exp: Date.now() + REJOIN_MS, owner: !!c.owner });
   send(c.ws, welcome(r, c));
   broadcast(r, { t: 'peer-join', id: c.id, name: c.name, owner: c.owner }, c.id);
   if (c.owner) pingWaiting(r);
@@ -149,7 +164,7 @@ wss.on('connection', (ws, req) => {
         }
         if (r.waiting.size >= MAX_WAITING) return deny('full');
       } else if (r.peers.size >= MAX_PEERS) return deny('full');
-      c.room = r; c.owner = isOwner;
+      c.room = r; c.owner = isOwner || (rejoinOk && !!tk.owner); // co-dueño: conserva el rol al reconectar
       if (isOwner || rejoinOk) {
         if (r.peers.size >= MAX_PEERS) return deny('full');
         admit(r, c);
@@ -173,6 +188,24 @@ wss.on('connection', (ws, req) => {
           admit(room, w);
         } else { room.waiting.delete(w.id); send(w.ws, { t: 'denied', reason: 'rejected', code: 409 }); w.ws.close(); }
         notifyOwners(room, { t: 'wait-remove', id: w.id });
+        break;
+      }
+      case 'kick': { // el dueño expulsa a alguien (no a otro dueño)
+        if (!c.owner) return;
+        const v = room.peers.get(String(m.id));
+        if (!v || v.owner) return;
+        if (v.rejoin) room.tokens.delete(v.rejoin);
+        send(v.ws, { t: 'kicked', code: 409 }); v.ws.close();
+        break;
+      }
+      case 'promote': { // el dueño nombra co-dueño: puede aceptar, silenciar y expulsar
+        if (!c.owner) return;
+        const v = room.peers.get(String(m.id));
+        if (!v || v.owner) return;
+        v.owner = true;
+        const tk2 = room.tokens.get(v.rejoin); if (tk2) tk2.owner = true;
+        const list = [...room.waiting.values()].map((w) => ({ id: w.id, name: w.name }));
+        for (const p of room.peers.values()) send(p.ws, { t: 'owner-add', id: v.id, waiting: p.id === v.id ? list : undefined });
         break;
       }
       case 'mute-all': // el dueño silencia los micrófonos de todos
