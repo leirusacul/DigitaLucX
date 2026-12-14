@@ -1,4 +1,4 @@
-# Salas de cine
+# Tu Cine en Casa
 
 Ver videos juntos: YouTube sincronizado + transmisión de pantalla (WebRTC) + chat.
 
