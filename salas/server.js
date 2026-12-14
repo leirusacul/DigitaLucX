@@ -9,6 +9,23 @@ const PORT = process.env.PORT || 3000;
 const MAX_PEERS = 12, MAX_WAITING = 20, ROOM_IDLE_MS = 15 * 60e3, REJOIN_MS = 6 * 3600e3;
 const CODE_RE = /^[A-Z]{4}$/;
 
+// ---------- errores del protocolo HTMPCP/5.3 (protocols.digitalucx.com) ----------
+const PROTO = 'HTMPCP/5.3', PROTO_NAME = 'Hyper Text Mate Pot Control Protocol';
+const HT = {
+  405: ['Method Not Allowed', 'method_not_allowed', 'Todavía no te cebaron: esperá a que el dueño te acepte.'],
+  409: ['Yerba Exhausted', 'yerba_exhausted', 'La yerba ya se lavó: el cebador no aceptó tu entrada.'],
+  422: ['Unprocessable Mate', 'clave_invalida', 'Esa clave no es de este mate. Probá de nuevo.'],
+  430: ['Bombilla Clogged', 'bombilla_tapada', 'La bombilla está tapada: no entra nadie más.'],
+  432: ['Missing Yerba', 'missing_yerba', 'No hay yerba en esta sala: no existe o ya terminó. Revisá el código.'],
+  433: ['Empty Thermo', 'empty_thermo', 'Se acabó el agua del termo: demasiados intentos, esperá un rato.'],
+  500: ['Internal Cebador Error', 'internal_cebador_error', 'El cebador tuvo un problema interno. No es tu culpa: probá de nuevo en unos segundos.'],
+};
+const htBody = (code, message, extra) => ({ protocol: PROTO, protocol_name: PROTO_NAME, status: code, state: HT[code][1], message: message || HT[code][2], error: message || HT[code][2], timestamp: new Date().toISOString(), ...extra });
+// El código HTTP real queda en la línea de estado; el HTMPCP va en el cuerpo y en las cabeceras X-Mate-*.
+function htErr(res, http, code, message, extra) {
+  return res.status(http).set({ 'X-Mate-Protocol': PROTO, 'X-Mate-Protocol-Name': PROTO_NAME, 'X-Mate-State': HT[code][1] }).json(htBody(code, message, extra));
+}
+
 const app = express();
 app.set('trust proxy', 1);
 const server = http.createServer(app);
@@ -48,15 +65,16 @@ const currentTime = (yt) => (yt.playing ? yt.time + (Date.now() - yt.at) / 1000 
 
 // ---------- HTTP ----------
 app.use(express.json({ limit: '2kb' }));
+app.use((err, _req, res, next) => (err && err.status < 500 ? htErr(res, err.status, 422) : next(err)));
 app.get('/health', (_req, res) => res.send('ok'));
 
 app.post('/api/rooms', (req, res) => {
-  if (limited('create:' + req.ip, 10, 3600e3)) return res.status(429).json({ error: 'Creaste demasiadas salas. Intenta más tarde.' });
-  if (rooms.size >= 2000) return res.status(503).json({ error: 'El servidor está lleno, intenta más tarde.' });
+  if (limited('create:' + req.ip, 10, 3600e3)) return htErr(res, 429, 433, 'Creaste demasiadas salas: se acabó el agua del termo. Probá más tarde.');
+  if (rooms.size >= 2000) return htErr(res, 503, 430, 'La bombilla está tapada: el servidor está lleno, probá más tarde.');
   const name = clean(req.body && req.body.name, 40) || 'Noche de peli';
   const pw = String((req.body && req.body.password) ?? '').slice(0, 64);
   const code = newCode();
-  if (!code) return res.status(503).json({ error: 'No se pudo crear la sala.' });
+  if (!code) return htErr(res, 503, 430, 'La bombilla está tapada: no se pudo crear la sala.');
   const ownerToken = crypto.randomBytes(16).toString('hex');
   rooms.set(code, {
     code, name, pw: pw ? hashPw(pw) : null, ownerToken,
@@ -67,9 +85,9 @@ app.post('/api/rooms', (req, res) => {
 });
 
 app.get('/api/rooms/:code', (req, res) => {
-  if (limited('info:' + req.ip, 60, 60e3)) return res.status(429).json({ error: 'Demasiados intentos, espera un momento.' });
+  if (limited('info:' + req.ip, 60, 60e3)) return htErr(res, 429, 433);
   const r = rooms.get(String(req.params.code).toUpperCase());
-  if (!r) return res.json({ exists: false });
+  if (!r) return htErr(res, 404, 432, null, { exists: false });
   res.json({ exists: true, name: r.name, hasPassword: !!r.pw });
 });
 
@@ -108,7 +126,8 @@ wss.on('connection', (ws, req) => {
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   const c = { ws, id: newId(), room: null, status: 'none', name: 'Invitado', owner: false, state: { mic: true, cam: false }, rejoin: null, ip };
 
-  const deny = (reason) => { send(ws, { t: 'denied', reason }); ws.close(); };
+  const DENY_CODE = { 'no-room': 432, password: 422, 'too-many': 433, full: 430, rejected: 409, closed: 432 };
+  const deny = (reason) => { send(ws, { t: 'denied', reason, code: DENY_CODE[reason] }); ws.close(); };
 
   ws.on('message', (raw) => {
     let m;
@@ -142,7 +161,7 @@ wss.on('connection', (ws, req) => {
       }
       return;
     }
-    if (c.status !== 'in') return; // quien espera no puede hacer nada más
+    if (c.status !== 'in') { if (c.status === 'waiting') send(ws, { t: 'error', code: 405, msg: HT[405][2] }); return; } // quien espera no puede hacer nada más
     const room = c.room;
 
     switch (m.t) {
@@ -151,9 +170,9 @@ wss.on('connection', (ws, req) => {
         const w = room.waiting.get(String(m.id));
         if (!w) return;
         if (m.t === 'admit') {
-          if (room.peers.size >= MAX_PEERS) { send(ws, { t: 'error', msg: 'La sala está llena (máx. ' + MAX_PEERS + ').' }); return; }
+          if (room.peers.size >= MAX_PEERS) { send(ws, { t: 'error', code: 430, msg: 'La bombilla está tapada: la sala está llena (máx. ' + MAX_PEERS + ').' }); return; }
           admit(room, w);
-        } else { room.waiting.delete(w.id); send(w.ws, { t: 'denied', reason: 'rejected' }); w.ws.close(); }
+        } else { room.waiting.delete(w.id); send(w.ws, { t: 'denied', reason: 'rejected', code: 409 }); w.ws.close(); }
         notifyOwners(room, { t: 'wait-remove', id: w.id });
         break;
       }
@@ -188,7 +207,7 @@ wss.on('connection', (ws, req) => {
         broadcast(room, { t: 'yt-tick', time: room.yt.time, playing: room.yt.playing }, c.id);
         break;
       case 'share-start':
-        if (room.sharer && room.sharer !== c.id) { send(ws, { t: 'error', msg: 'Otra persona ya está transmitiendo.' }); return; }
+        if (room.sharer && room.sharer !== c.id) { send(ws, { t: 'error', code: 409, msg: 'Ya hay una cebada en curso: otra persona está transmitiendo.' }); return; }
         room.sharer = c.id; room.mode = 'screen';
         broadcast(room, { t: 'share-start', id: c.id }, c.id);
         break;
@@ -245,11 +264,14 @@ setInterval(() => {
   for (const [code, r] of rooms) {
     for (const [k, t] of r.tokens) if (t.exp < now) r.tokens.delete(k);
     if (r.peers.size === 0 && r.emptySince && now - r.emptySince > ROOM_IDLE_MS) {
-      for (const w of r.waiting.values()) { send(w.ws, { t: 'denied', reason: 'closed' }); w.ws.close(); }
+      for (const w of r.waiting.values()) { send(w.ws, { t: 'denied', reason: 'closed', code: 432 }); w.ws.close(); }
       rooms.delete(code);
     }
   }
 }, 60e3);
 setInterval(() => wss.clients.forEach((s) => s.readyState === 1 && s.ping()), 25000);
+
+// Cualquier fallo no previsto responde con el error del protocolo
+app.use((err, _req, res, _next) => { console.error(err); htErr(res, 500, 500); });
 
 server.listen(PORT, () => console.log('Salas de cine en http://localhost:' + PORT));

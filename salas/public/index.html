@@ -43,16 +43,16 @@ $('joinForm').onsubmit = async (e) => {
   $('joinBtn').disabled = true;
   try {
     const r = await fetch('/api/rooms/' + c); const j = await r.json();
-    if (!j.exists) { $('joinErr').textContent = r.status === 429 ? (j.error || 'Espera un momento.') : 'No existe ninguna sala con ese código.'; $('joinBtn').disabled = false; return; }
+    if (!j.exists) { $('joinErr').textContent = r.status === 429 ? (j.status + ' · ' + j.message) : '432 · Missing Yerba: no hay yerba en esa sala, revisá el código.'; $('joinBtn').disabled = false; return; }
     location.href = '/sala/' + c;
-  } catch { $('joinErr').textContent = 'No se pudo conectar. Intenta de nuevo.'; $('joinBtn').disabled = false; }
+  } catch { $('joinErr').textContent = '500 · Internal Cebador Error: el cebador tuvo un problema interno. No es tu culpa: probá de nuevo en unos segundos.'; $('joinBtn').disabled = false; }
 };
 $('createForm').onsubmit = async (e) => {
   e.preventDefault(); $('createBtn').disabled = true; $('createErr').textContent = '';
   try {
     const r = await fetch('/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('rname').value, password: $('rpw').value }) });
     const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'No se pudo crear la sala.');
+    if (!r.ok) throw new Error(j.status ? j.status + ' · ' + j.message : '500 · Internal Cebador Error: el cebador tuvo un problema interno. No es tu culpa: probá de nuevo en unos segundos.');
     localStorage.setItem('own_' + j.code, j.ownerToken);
     location.href = '/sala/' + j.code;
   } catch (err) { $('createErr').textContent = err.message; $('createBtn').disabled = false; }

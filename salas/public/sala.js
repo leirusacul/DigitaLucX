@@ -73,7 +73,7 @@
   };
   function onYtError(e) {
     const bloqueado = [101, 150].includes(e.data);
-    toast(bloqueado ? 'Ese video no permite reproducirse fuera de YouTube (el dueño lo bloqueó). Prueba con otro.' : e.data === 100 ? 'Ese video no existe o es privado.' : 'YouTube no pudo reproducir el video (error ' + e.data + ').');
+    toast(HT.msg(435, 'El mate no está listo: ' + (bloqueado ? 'ese video no permite reproducirse fuera de YouTube. Probá con otro.' : e.data === 100 ? 'ese video no existe o es privado.' : 'YouTube no pudo reproducir el video (error ' + e.data + ').')));
   }
   function loadYt(videoId, time = 0, playing = true) {
     if (!ytReady) { pendingYt = { videoId, time, playing }; showMode('youtube'); return; }
@@ -182,7 +182,7 @@
   }, 2000);
 
   async function startShare() {
-    if (!canShare) return;
+    if (!canShare) return toast(HT.msg(418, 'Soy una tetera, no puedo transmitir pantalla desde acá. Usá Chrome, Edge, Brave o Firefox en una computadora.'));
     toast('Haz clic en una pestaña o pantalla para elegirla y luego en "Compartir". Marca el audio.');
     try {
       localStream = await navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: true });
@@ -449,11 +449,11 @@
       switch (m.t) {
         case 'denied': {
           pvStop(false); const r = m.reason;
-          if (r === 'password') { sessionStorage.removeItem('rj_' + code); $('pwIn').style.display = ''; $('pwIn').required = true; $('pwIn').value = ''; showGate('Clave incorrecta. Inténtalo de nuevo.'); }
-          else if (r === 'too-many') showGate('Demasiados intentos con clave incorrecta. Espera unos minutos.');
-          else if (r === 'full') showGate('La sala está llena.');
-          else if (r === 'rejected') showBlock('El dueño no aceptó tu entrada.', 'Entrada rechazada');
-          else showBlock('Esta sala ya no existe.', 'Sala no encontrada');
+          if (r === 'password') { sessionStorage.removeItem('rj_' + code); $('pwIn').style.display = ''; $('pwIn').required = true; $('pwIn').value = ''; showGate(HT.msg(422, 'Esa clave no es de este mate. Probá de nuevo.')); }
+          else if (r === 'too-many') showGate(HT.msg(433, 'Se acabó el agua del termo: demasiados intentos con clave incorrecta. Esperá unos minutos.'));
+          else if (r === 'full') showGate(HT.msg(430, 'La bombilla está tapada: la sala está llena.'));
+          else if (r === 'rejected') showBlock(HT.msg(409, 'La yerba ya se lavó: el cebador no aceptó tu entrada.'), HT.tag(409));
+          else showBlock(HT.msg(432, 'No hay yerba en esta sala: ya no existe.'), HT.tag(432));
           break;
         }
         case 'waiting':
@@ -508,7 +508,7 @@
         case 'call-state': callMembers.set(m.id, { mic: m.mic, cam: m.cam }); updateTile(m.id); break;
         case 'signal': onSignal(m.from, m.data); break;
         case 'chat': addMsg('<b>' + esc(m.name) + ':</b> ' + esc(m.text)); break;
-        case 'error': toast(m.msg); break;
+        case 'error': toast(m.code ? HT.msg(m.code, m.msg) : m.msg); break;
       }
     };
   }
@@ -521,7 +521,7 @@
 
   // ---------- UI ----------
   if (!canShare) { // celulares: solo pueden ver
-    $('share').disabled = true; $('share').textContent = '📱 Desde el celular solo puedes ver';
+    $('share').style.opacity = '.55'; $('share').textContent = '🫖 Desde el celular solo podés ver';
     $('share').title = 'Para transmitir usa Chrome, Edge, Brave o Firefox en una computadora';
   }
   $('gateForm').onsubmit = (e) => {
@@ -546,8 +546,8 @@
   // Arranque: ¿existe la sala? ¿necesita clave? Dueño y quien ya estaba dentro vuelven sin pasar por la compuerta.
   (async function init() {
     let info;
-    try { info = await (await fetch('/api/rooms/' + code)).json(); } catch { return showBlock('No se pudo conectar con el servidor.', 'Sin conexión'); }
-    if (!info.exists) return showBlock('Esta sala no existe o ya terminó.', 'Sala no encontrada');
+    try { info = await (await fetch('/api/rooms/' + code)).json(); } catch { return showBlock(HT.msg(500, 'El cebador tuvo un problema interno. No es tu culpa: probá de nuevo en unos segundos.'), HT.tag(500)); }
+    if (!info.exists) return showBlock(HT.msg(432, 'No hay yerba en esta sala: no existe o ya terminó. Revisá el código.'), HT.tag(432));
     roomName = info.name; $('gateRoom').textContent = info.name + ' · ' + code; document.title = info.name + ' · Peli y Mate';
     const tok = localStorage.getItem('own_' + code), rj = sessionStorage.getItem('rj_' + code), needPw = info.hasPassword && !tok && !rj;
     $('pwIn').style.display = needPw ? '' : 'none'; $('pwIn').required = needPw;
