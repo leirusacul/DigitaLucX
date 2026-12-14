@@ -9,7 +9,7 @@
   <label for="rname">Nombre de la sala</label>
   <input type="text" id="rname" autocomplete="off" maxlength="40" placeholder="Ej: Noche de cine" required>
   <label for="rpw">Clave <span class="mut">(opcional)</span></label>
-  <input type="password" id="rpw" maxlength="64" placeholder="Déjala vacía si no quieres clave" autocomplete="new-password">
+  <input type="text" id="rpw" class="secret" maxlength="64" placeholder="Déjala vacía si no quieres clave" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore autocapitalize="off" spellcheck="false">
   <div class="err" id="createErr"></div>
   <button class="btn" id="createBtn">Crear sala</button>
   <small class="mut">Tú decides quién entra: cada persona que llegue tendrá que esperar tu aprobación.</small>
@@ -33,6 +33,7 @@
 { let n = 0, t; const tp = document.getElementById('teapot');
   document.getElementById('logo').onclick = () => { clearTimeout(t); t = setTimeout(() => (n = 0), 1500); if (++n >= 5) { n = 0; tp.style.display = 'grid'; } };
   tp.onclick = () => (tp.style.display = 'none'); }
+if (!CSS.supports('-webkit-text-security', 'disc')) document.querySelectorAll('.secret').forEach((i) => { i.type = 'password'; i.autocomplete = 'new-password'; }); // sin soporte: campo de contraseña común
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 const $ = (id) => document.getElementById(id);
 // El código siempre se escribe en mayúsculas, sin importar cómo lo teclees; también acepta un link pegado.

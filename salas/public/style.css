@@ -102,3 +102,4 @@ input[type=password]:focus{border-color:var(--acc)}
 #reacts button{padding:4px 6px!important;font-size:15px!important}
 #stageBar #ready,#stageBar #count{font-size:13px}
 #ask{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--panel2);padding:10px 16px;border-radius:12px;z-index:10;box-shadow:0 6px 24px #0008}
+.secret{-webkit-text-security:disc}
