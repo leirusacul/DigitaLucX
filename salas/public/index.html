@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Peli y Mate · Ve películas con amigos</title><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0e0f14"><link rel="apple-touch-icon" href="/icon-192.png"></head>
+<title>Peli y Mate · Ve películas con amigos</title><link rel="stylesheet" href="/vendor/bootstrap-icons/bootstrap-icons.min.css"><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0e0f14"><link rel="apple-touch-icon" href="/icon-192.png"></head>
 <body><div class="hero"><div style="width:min(860px,100%)">
-<h1 id="logo" style="cursor:default;user-select:none">🧉 <span class="grad">Peli y Mate</span></h1>
+<h1 id="logo" style="cursor:default;user-select:none"><i class="bi bi-cup-hot-fill"></i> <span class="grad">Peli y Mate</span></h1>
 <p>Pelis y videos con tus amigos, cada uno desde su casa. Creá una sala, compartí el link o el código y todos ven lo mismo al mismo tiempo. Si alguien pausa, se pausa para todos.</p>
 <div class="two">
  <form class="panel" id="createForm" autocomplete="off">
@@ -9,7 +9,7 @@
   <label for="rname">Nombre de la sala</label>
   <input type="text" id="rname" autocomplete="off" maxlength="40" placeholder="Ej: Noche de cine" required>
   <label for="rpw">Clave <span class="mut">(opcional)</span></label>
-  <input type="text" id="rpw" class="secret" maxlength="64" placeholder="Déjala vacía si no quieres clave" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore autocapitalize="off" spellcheck="false">
+  <div class="pwwrap"><input type="text" id="rpw" class="secret" maxlength="64" placeholder="Déjala vacía si no quieres clave" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore autocapitalize="off" spellcheck="false"><button type="button" class="eye" title="Mostrar u ocultar la clave" aria-label="Mostrar u ocultar la clave"><i class="bi bi-eye-fill"></i></button></div>
   <div class="err" id="createErr"></div>
   <button class="btn" id="createBtn">Crear sala</button>
   <small class="mut">Tú decides quién entra: cada persona que llegue tendrá que esperar tu aprobación.</small>
@@ -24,16 +24,17 @@
  </form>
 </div>
 <div class="cards">
-<div class="card"><b>▶ YouTube sincronizado</b><span>Pega un link y todos lo reproducen en el mismo segundo.</span></div>
-<div class="card"><b>🖥 Transmitir pantalla</b><span>Quien tenga la cuenta de Netflix, Disney+, Max… comparte su pestaña y los demás la ven.</span></div>
-<div class="card"><b>📞 Llamada y chat</b><span>Hablen o videollamada mientras ven, sin salir de la sala.</span></div>
+<div class="card"><b><i class="bi bi-play-btn-fill"></i> YouTube sincronizado</b><span>Pega un link y todos lo reproducen en el mismo segundo.</span></div>
+<div class="card"><b><i class="bi bi-display"></i> Transmitir pantalla</b><span>Quien tenga la cuenta de Netflix, Disney+, Max… comparte su pestaña y los demás la ven.</span></div>
+<div class="card"><b><i class="bi bi-telephone-fill"></i> Llamada y chat</b><span>Hablen o videollamada mientras ven, sin salir de la sala.</span></div>
 </div></div></div>
-<div id="teapot" style="display:none;position:fixed;inset:0;z-index:20;background:#0e0f14f2;place-items:center;text-align:center;cursor:pointer"><div><div style="font-size:90px">🫖</div><h2>418 · I'm a teapot</h2><p class="mut">Soy una tetera: no puedo cebar mate.<br>Tocá para volver.</p></div></div>
+<div id="teapot" style="display:none;position:fixed;inset:0;z-index:20;background:#0e0f14f2;place-items:center;text-align:center;cursor:pointer"><div><div style="font-size:90px"><i class="bi bi-cup-hot"></i></div><h2>418 · I'm a teapot</h2><p class="mut">Soy una tetera: no puedo cebar mate.<br>Tocá para volver.</p></div></div>
 <script>
 { let n = 0, t; const tp = document.getElementById('teapot');
   document.getElementById('logo').onclick = () => { clearTimeout(t); t = setTimeout(() => (n = 0), 1500); if (++n >= 5) { n = 0; tp.style.display = 'grid'; } };
   tp.onclick = () => (tp.style.display = 'none'); }
-if (!CSS.supports('-webkit-text-security', 'disc')) document.querySelectorAll('.secret').forEach((i) => { i.type = 'password'; i.autocomplete = 'new-password'; }); // sin soporte: campo de contraseña común
+if (!CSS.supports('-webkit-text-security', 'disc')) document.querySelectorAll('.secret').forEach((i) => { i.type = 'password'; i.autocomplete = 'new-password'; i.dataset.fb = '1'; }); // sin soporte: campo de contraseña común
+document.querySelectorAll('.eye').forEach((b) => (b.onclick = () => { const i = b.previousElementSibling, show = !b.classList.contains('on'); b.classList.toggle('on', show); b.firstChild.className = 'bi ' + (show ? 'bi-eye-slash-fill' : 'bi-eye-fill'); if (i.dataset.fb) i.type = show ? 'text' : 'password'; else i.classList.toggle('secret', !show); }));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 const $ = (id) => document.getElementById(id);
 // El código siempre se escribe en mayúsculas, sin importar cómo lo teclees; también acepta un link pegado.

@@ -136,7 +136,7 @@ function admit(r, c) {
   if (c.owner) pingWaiting(r);
 }
 
-const REACTIONS = ['😂', '❤️', '😮', '👏', '🔥', '😢'];
+const REACTIONS = ['laugh', 'heart', 'wow', 'like', 'fire', 'sad'];
 function checkReady(r) {
   if (!r.ready) return;
   const n = [...r.ready.set].filter((id) => r.peers.has(id)).length, total = r.peers.size;

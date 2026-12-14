@@ -26,6 +26,8 @@
   const toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); };
   const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const I = (n, x = '') => '<i class="bi bi-' + n + (x ? ' ' + x : '') + '"></i>'; // iconos Bootstrap
+  const REACT = { laugh: 'emoji-laughing-fill', heart: 'heart-fill', wow: 'emoji-surprise-fill', like: 'hand-thumbs-up-fill', fire: 'fire', sad: 'emoji-frown-fill' };
   function addMsg(html, cls = '') { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; $('chat').append(d); $('chat').scrollTop = 1e9; }
   function renderPeers() {
     $('peers').innerHTML = '';
@@ -34,11 +36,11 @@
       const c = document.createElement('span');
       const talking = id === myId ? inCall : callMembers.has(id);
       c.className = 'chip' + (id === myId ? ' me' : '') + (id === sharerId ? ' live' : '');
-      c.textContent = (owners.has(id) ? '👑 ' : '') + (id === sharerId ? '📺 ' : '') + (talking ? '📞 ' : '') + n; $('peers').append(c);
+      c.innerHTML = (owners.has(id) ? I('star-fill', 'gold') + ' ' : '') + (id === sharerId ? I('broadcast') + ' ' : '') + (talking ? I('telephone-fill') + ' ' : '') + esc(n); $('peers').append(c);
       if (isOwner && id !== myId && !owners.has(id)) { // el dueño puede nombrar co-dueño o expulsar
-        const mk = (txt, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chipbtn'; b.textContent = txt; b.title = title; b.onclick = fn; c.append(' ', b); };
-        mk('👑', 'Nombrar co-dueño', () => confirm('¿Nombrar co-dueño a ' + n + '? Va a poder aceptar gente, silenciar y expulsar.') && send({ t: 'promote', id }));
-        mk('✖', 'Expulsar de la sala', () => confirm('¿Expulsar a ' + n + ' de la sala?') && send({ t: 'kick', id }));
+        const mk = (txt, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chipbtn'; b.innerHTML = txt; b.title = title; b.onclick = fn; c.append(' ', b); };
+        mk(I('star-fill', 'gold'), 'Nombrar co-dueño', () => confirm('¿Nombrar co-dueño a ' + n + '? Va a poder aceptar gente, silenciar y expulsar.') && send({ t: 'promote', id }));
+        mk(I('x-lg'), 'Expulsar de la sala', () => confirm('¿Expulsar a ' + n + ' de la sala?') && send({ t: 'kick', id }));
       }
     }
   }
@@ -59,14 +61,14 @@
     v.volume = vol / 100;
     v.muted = localStream ? true : muted; // tu propia transmisión siempre muda (evita eco)
     if (ytReady && player && player.setVolume) { player.setVolume(vol); muted ? player.mute() : player.unMute(); }
-    $('mute').textContent = muted || vol === 0 ? '🔇' : '🔊';
+    $('mute').innerHTML = I(muted || vol === 0 ? 'volume-mute-fill' : 'volume-up-fill');
   }
   $('vol').value = vol;
   $('vol').oninput = () => { vol = +$('vol').value; muted = false; localStorage.setItem('volumen', vol); applyVol(); };
   $('mute').onclick = () => { muted = !muted; applyVol(); };
   if (!document.fullscreenEnabled) $('full').style.display = 'none';
   $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('theater').requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}));
-  const cine = (on) => { document.body.classList.toggle('cine', on); $('cine').textContent = on ? '🗗' : '🎬'; };
+  const cine = (on) => { document.body.classList.toggle('cine', on); $('cine').innerHTML = I(on ? 'fullscreen-exit' : 'aspect-ratio'); };
   $('cine').onclick = () => cine(!document.body.classList.contains('cine'));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cine(false); });
 
@@ -209,7 +211,7 @@
     $('screen').srcObject = null; showMode(ytLoaded ? 'youtube' : 'none'); renderPeers(); setShareBtn(); applyVol();
   }
   function setShareBtn() {
-    $('share').textContent = localStream ? '⏹ Dejar de transmitir' : '🖥 Transmitir pantalla';
+    $('share').innerHTML = localStream ? I('stop-fill') + ' Dejar de transmitir' : I('display') + ' Transmitir pantalla';
     $('quality').style.display = localStream ? '' : 'none';
   }
 
@@ -271,7 +273,7 @@
   function syncTileMute(id) {
     const t = tiles.get(id); if (!t) return;
     const m = localMuted.has(id); t.classList.toggle('lm', m);
-    const b = t.querySelector('.tmute'); b.textContent = m ? '🔇' : '🔊';
+    const b = t.querySelector('.tmute'); b.innerHTML = I(m ? 'volume-mute-fill' : 'volume-up-fill');
     b.title = m ? 'Volver a escuchar a esta persona' : 'No escuchar a esta persona (solo para ti)';
   }
   function updateTile(id) {
@@ -340,7 +342,7 @@
   }
   function setCallUI() {
     $('callBtns').style.display = inCall ? 'none' : ''; $('callCtl').style.display = inCall ? '' : 'none';
-    $('mic').textContent = myCall.mic ? '🎙' : '🔇'; $('cam').textContent = myCall.cam ? '📹' : '🚫';
+    $('mic').innerHTML = I(myCall.mic ? 'mic-fill' : 'mic-mute-fill'); $('cam').innerHTML = I(myCall.cam ? 'camera-video-fill' : 'camera-video-off-fill');
     $('mic').classList.toggle('red', !myCall.mic); $('cam').classList.toggle('red', !myCall.cam);
   }
   function pushCallState() { send({ t: 'call-state', ...myCall }); updateTile(myId); setCallUI(); }
@@ -387,8 +389,8 @@
     pv.stream = null; $('pvMeter').style.width = '0'; $('pvVideo').srcObject = null;
   }
   function setPvBtns() {
-    $('pvMicBtn').textContent = pv.mic ? '🎙 Micrófono activado' : '🎙 Probar micrófono'; $('pvMicBtn').classList.toggle('red', pv.mic);
-    $('pvCamBtn').textContent = pv.cam ? '📹 Cámara activada' : '📹 Probar cámara'; $('pvCamBtn').classList.toggle('red', pv.cam);
+    $('pvMicBtn').innerHTML = I('mic-fill') + (pv.mic ? ' Micrófono activado' : ' Probar micrófono'); $('pvMicBtn').classList.toggle('red', pv.mic);
+    $('pvCamBtn').innerHTML = I('camera-video-fill') + (pv.cam ? ' Cámara activada' : ' Probar cámara'); $('pvCamBtn').classList.toggle('red', pv.cam);
     $('pvOff').style.display = pv.cam ? 'none' : 'grid';
   }
   function startMeter(stream) {
@@ -438,8 +440,8 @@
       const d = document.createElement('div'); d.className = 'rq';
       const sp = document.createElement('span'), tag = document.createElement('b'); tag.textContent = 'Quiere entrar'; sp.append(tag, document.createTextNode(name));
       const ok = document.createElement('button'), no = document.createElement('button');
-      ok.className = 'ok'; ok.textContent = '✔'; ok.title = 'Aceptar'; ok.onclick = () => send({ t: 'admit', id });
-      no.className = 'no'; no.textContent = '✖'; no.title = 'Rechazar'; no.onclick = () => send({ t: 'reject', id });
+      ok.className = 'ok'; ok.innerHTML = I('check-lg'); ok.title = 'Aceptar'; ok.onclick = () => send({ t: 'admit', id });
+      no.className = 'no'; no.innerHTML = I('x-lg'); no.title = 'Rechazar'; no.onclick = () => send({ t: 'reject', id });
       d.append(sp, ok, no); box.append(d);
     }
   }
@@ -466,7 +468,7 @@
         case 'waiting':
           phase = 'waiting'; $('gate').style.display = 'none'; $('lobby').style.display = 'grid';
           $('lobbyRoom').textContent = (m.roomName || roomName) + ' · ' + code;
-          $('lobbyTitle').textContent = m.ownerOnline ? '⏳ Esperando que el dueño te acepte…' : '⏳ El dueño aún no está en la sala. Espera aquí…';
+          $('lobbyTitle').innerHTML = I('hourglass-split') + (m.ownerOnline ? ' Esperando que el dueño te acepte…' : ' El dueño aún no está en la sala. Espera aquí…');
           setPvBtns(); break;
         case 'welcome': {
           phase = 'in'; myId = m.id; isOwner = m.owner; roomName = m.roomName; sessionStorage.setItem('rj_' + code, m.rejoin);
@@ -478,7 +480,7 @@
           $('muteAll').style.display = isOwner ? '' : 'none';
           reqs.clear(); (m.waiting || []).forEach((w) => reqs.set(w.id, w.name)); renderReqs();
           renderPeers(); renderQueue(m.queue || []);
-          addMsg(isOwner ? 'Eres el dueño de la sala 👑 Comparte el código <b>' + code + '</b> o el link. Tú decides quién entra.' : 'Entraste a la sala 🎉', 'sys');
+          addMsg(isOwner ? 'Eres el dueño de la sala ' + I('star-fill', 'gold') + ' Comparte el código <b>' + code + '</b> o el link. Tú decides quién entra.' : 'Entraste a la sala', 'sys');
           if (m.mode === 'screen') { showMode('screen'); requestStream(); }
           else if (m.yt) loadYt(m.yt.videoId, m.yt.time, m.yt.playing);
           if (keep) joinCall(null, keep);
@@ -488,11 +490,11 @@
         case 'wait-remove': reqs.delete(m.id); renderReqs(); break;
         case 'kicked': leaving = true; sessionStorage.removeItem('rj_' + code); sessionStorage.setItem('flash_' + code, HT.msg(409, 'La yerba ya se lavó: el cebador te sacó de la sala.')); location.reload(); break;
         case 'owner-add':
-          owners.add(m.id); peers.has(m.id) && addMsg(esc(peers.get(m.id)) + ' ahora es co-dueño 👑', 'sys');
-          if (m.id === myId) { isOwner = true; $('muteAll').style.display = ''; reqs.clear(); (m.waiting || []).forEach((w) => reqs.set(w.id, w.name)); renderReqs(); addMsg('Ahora sos co-dueño 👑: podés aceptar gente, silenciar y expulsar.', 'sys'); }
+          owners.add(m.id); peers.has(m.id) && addMsg(esc(peers.get(m.id)) + ' ahora es co-dueño ' + I('star-fill', 'gold'), 'sys');
+          if (m.id === myId) { isOwner = true; $('muteAll').style.display = ''; reqs.clear(); (m.waiting || []).forEach((w) => reqs.set(w.id, w.name)); renderReqs(); addMsg('Ahora sos co-dueño ' + I('star-fill', 'gold') + ': podés aceptar gente, silenciar y expulsar.', 'sys'); }
           renderPeers(); break;
         case 'mute-all':
-          if (inCall && myCall.mic) { const t = callStream.getAudioTracks()[0]; if (t) t.enabled = false; myCall.mic = false; pushCallState(); toast('El dueño silenció a todos 🔇 (puedes activar tu micrófono otra vez)'); }
+          if (inCall && myCall.mic) { const t = callStream.getAudioTracks()[0]; if (t) t.enabled = false; myCall.mic = false; pushCallState(); toast('El dueño silenció a todos (puedes activar tu micrófono otra vez)'); }
           break;
         case 'peer-join': peers.set(m.id, m.name); if (m.owner) owners.add(m.id); renderPeers(); addMsg(esc(m.name) + ' entró', 'sys'); break;
         case 'peer-leave': addMsg(esc(peers.get(m.id) || 'Alguien') + ' salió', 'sys'); outPcs.get(m.id)?.close(); outPcs.delete(m.id); dropCallPeer(m.id); peers.delete(m.id); owners.delete(m.id); localMuted.delete(m.id); renderPeers(); break;
@@ -504,34 +506,34 @@
           break;
         case 'yt-ctrl':
           remoteCtrl(m.action, m.time);
-          toast((peers.get(m.by) || 'Alguien') + (m.action === 'play' ? ' dio play ▶' : ' pausó ⏸'));
+          toast((peers.get(m.by) || 'Alguien') + (m.action === 'play' ? ' dio play' : ' pausó'));
           break;
         case 'yt-tick':
           if (player && ytReady && !applying && Math.abs(player.getCurrentTime() - m.time) > 2) remoteCtrl(m.playing ? 'play' : 'pause', m.time);
           break;
         case 'share-start':
-          sharerId = m.id; renderPeers(); showMode('screen'); addMsg(esc(peers.get(m.id) || 'Alguien') + ' está transmitiendo su pantalla 📺', 'sys'); requestStream(); break;
+          sharerId = m.id; renderPeers(); showMode('screen'); addMsg(esc(peers.get(m.id) || 'Alguien') + ' está transmitiendo su pantalla ' + I('broadcast'), 'sys'); requestStream(); break;
         case 'share-stop':
           sharerId = null; inPc?.close(); inPc = null; $('screen').srcObject = null; showMode(ytLoaded ? 'youtube' : 'none'); renderPeers(); addMsg('La transmisión terminó', 'sys'); break;
         case 'call-peers': // me uní a la llamada: yo ofrezco a los que ya estaban
           m.peers.forEach((p) => { callMembers.set(p.id, { mic: p.mic, cam: p.cam }); getCallPc(p.id, true); }); renderPeers(); break;
-        case 'call-join': callMembers.set(m.id, { mic: m.mic, cam: m.cam }); renderPeers(); addMsg(esc(peers.get(m.id) || 'Alguien') + ' se unió a la llamada 📞', 'sys'); break;
+        case 'call-join': callMembers.set(m.id, { mic: m.mic, cam: m.cam }); renderPeers(); addMsg(esc(peers.get(m.id) || 'Alguien') + ' se unió a la llamada ' + I('telephone-fill'), 'sys'); break;
         case 'call-leave': dropCallPeer(m.id); break;
         case 'call-state': callMembers.set(m.id, { mic: m.mic, cam: m.cam }); updateTile(m.id); break;
         case 'signal': onSignal(m.from, m.data); break;
         case 'chat':
           addMsg('<b>' + esc(m.name) + ':</b> ' + esc(m.text));
-          if (m.from !== myId && (document.hidden || document.body.classList.contains('cine') || document.fullscreenElement)) { beep(); toast('💬 ' + m.name + ': ' + m.text.slice(0, 80)); }
+          if (m.from !== myId && (document.hidden || document.body.classList.contains('cine') || document.fullscreenElement)) { beep(); toast(m.name + ': ' + m.text.slice(0, 80)); }
           break;
         case 'queue': renderQueue(m.queue); break;
         case 'countdown': runCountdown(m.by === myId); break;
         case 'react': floatEmoji(m.emoji); break;
         case 'ready-ask':
           if (m.by === myId) break;
-          beep(); { document.getElementById('ask')?.remove(); const d = document.createElement('div'); d.id = 'ask'; d.append(m.name + ' pregunta: ¿están listos? ✋ '); const b = document.createElement('button'); b.className = 'btn'; b.textContent = '✅ Estoy listo'; b.onclick = () => { send({ t: 'ready' }); d.remove(); toast('Avisaste que estás listo ✅'); }; d.append(b); document.body.append(d); setTimeout(() => d.remove(), 20000); }
+          beep(); { document.getElementById('ask')?.remove(); const d = document.createElement('div'); d.id = 'ask'; const q = document.createElement('span'); q.textContent = m.name + ' pregunta: ¿están listos? '; d.append(q); const b = document.createElement('button'); b.className = 'btn'; b.innerHTML = I('check-lg') + ' Estoy listo'; b.onclick = () => { send({ t: 'ready' }); d.remove(); toast('Avisaste que estás listo'); }; d.append(b); document.body.append(d); setTimeout(() => d.remove(), 20000); }
           break;
-        case 'ready-state': toast('Listos: ' + m.n + ' de ' + m.total + ' ✅'); break;
-        case 'ready-all': toast('¡Están todos listos! 🎉'); if (m.by === myId) send({ t: 'countdown' }); break;
+        case 'ready-state': toast('Listos: ' + m.n + ' de ' + m.total); break;
+        case 'ready-all': toast('¡Están todos listos!'); if (m.by === myId) send({ t: 'countdown' }); break;
         case 'error': toast(m.code ? HT.msg(m.code, m.msg) : m.msg); break;
       }
     };
@@ -557,7 +559,7 @@
       const t = document.createElement('span'); t.className = 'qt'; ytTitle(v.videoId, t);
       const by = document.createElement('small'); by.className = 'mut'; by.textContent = ' · ' + v.by;
       row.append((i + 1) + '. ', t, by);
-      if (isOwner || v.by === myName) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chipbtn'; b.textContent = '✖'; b.title = 'Sacar de la cola'; b.onclick = () => send({ t: 'yt-queue-del', index: i }); row.append(' ', b); }
+      if (isOwner || v.by === myName) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chipbtn'; b.innerHTML = I('x-lg'); b.title = 'Sacar de la cola'; b.onclick = () => send({ t: 'yt-queue-del', index: i }); row.append(' ', b); }
       $('queue').append(row);
     });
   }
@@ -569,22 +571,22 @@
     const iv = setInterval(() => {
       n--;
       if (n > 0) { el.textContent = n; beep(); return; }
-      clearInterval(iv); el.textContent = '▶'; setTimeout(() => (el.style.display = 'none'), 700);
+      clearInterval(iv); el.innerHTML = I('play-fill'); setTimeout(() => (el.style.display = 'none'), 700);
       if (mine && mode === 'youtube' && ytReady && player) player.playVideo(); // quien la inició da play y todos lo siguen
     }, 1000);
   }
   function floatEmoji(emoji) {
-    const e = document.createElement('span'); e.className = 'fl'; e.textContent = emoji; e.style.left = 8 + Math.random() * 80 + '%';
+    const e = document.createElement('span'); e.className = 'fl'; e.innerHTML = I(REACT[emoji] || 'star-fill', 'r-' + emoji); e.style.left = 8 + Math.random() * 80 + '%';
     $('floaty').append(e); setTimeout(() => e.remove(), 2600);
   }
-  ['😂', '❤️', '😮', '👏', '🔥', '😢'].forEach((em) => { const b = document.createElement('button'); b.textContent = em; b.title = 'Reaccionar'; b.onclick = () => send({ t: 'react', emoji: em }); $('reacts').append(b); });
+  Object.keys(REACT).forEach((em) => { const b = document.createElement('button'); b.innerHTML = I(REACT[em], 'r-' + em); b.title = 'Reaccionar'; b.onclick = () => send({ t: 'react', emoji: em }); $('reacts').append(b); });
   $('count').onclick = () => send({ t: 'countdown' });
-  $('ready').onclick = () => { send({ t: 'ready-ask' }); toast('Preguntaste si están listos ✋'); };
+  $('ready').onclick = () => { send({ t: 'ready-ask' }); toast('Preguntaste si están listos'); };
   $('ytQ').onclick = () => { const id = ytId($('ytUrl').value.trim()); if (!id) return toast('Link de YouTube no válido'); send({ t: 'yt-queue', videoId: id }); $('ytUrl').value = ''; };
 
   // ---------- UI ----------
   if (!canShare) { // celulares: solo pueden ver
-    $('share').style.opacity = '.55'; $('share').textContent = '🫖 Desde el celular solo podés ver';
+    $('share').style.opacity = '.55'; $('share').innerHTML = I('phone') + ' Desde el celular solo podés ver';
     $('share').title = 'Para transmitir usa Chrome, Edge, Brave o Firefox en una computadora';
   }
   $('gateForm').onsubmit = (e) => {
@@ -592,11 +594,11 @@
     localStorage.setItem('nombre', myName); $('gateErr').textContent = ''; $('gateBtn').disabled = true; connect();
   };
   const copyText = (txt, ok) => navigator.clipboard.writeText(txt).then(() => toast(ok), () => prompt('Cópialo:', txt));
-  $('copy').onclick = () => copyText(location.origin + '/sala/' + code, 'Link copiado ✅');
-  $('copyCode').onclick = () => copyText(code, 'Código ' + code + ' copiado ✅');
+  $('copy').onclick = () => copyText(location.origin + '/sala/' + code, 'Link copiado');
+  $('copyCode').onclick = () => copyText(code, 'Código ' + code + ' copiado');
   $('exit').onclick = leaveRoom;
   $('lobbyLeave').onclick = () => { leaving = true; pvStop(false); try { ws && ws.close(); } catch { /* ya cerrado */ } location.href = '/'; };
-  $('muteAll').onclick = () => { send({ t: 'mute-all' }); toast('Silenciaste el micrófono de todos 🔇'); };
+  $('muteAll').onclick = () => { send({ t: 'mute-all' }); toast('Silenciaste el micrófono de todos'); };
   $('ytGo').onclick = () => {
     const id = ytId($('ytUrl').value.trim());
     if (!id) return toast('Link de YouTube no válido');

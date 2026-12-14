@@ -25,3 +25,6 @@ El dueño puede nombrar co-dueño (👑) o expulsar (✖) desde la lista "En la 
 - **Reacciones** con emoji flotante y aviso con sonido de mensajes nuevos si estás en modo cine, pantalla completa o en otra pestaña.
 - **App instalable (PWA)** y pantalla completa horizontal en el celular.
 - Huevo de pascua: cinco toques al logo de la portada.
+
+## Iconos
+Todos los iconos son de [Bootstrap Icons](https://icons.getbootstrap.com/) (MIT), incluidos en `public/vendor/bootstrap-icons` para no depender de un CDN. Las claves tienen un ojito para mostrarlas u ocultarlas.

@@ -1,24 +1,24 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Peli y Mate</title><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0e0f14"><link rel="apple-touch-icon" href="/icon-192.png"></head>
+<title>Peli y Mate</title><link rel="stylesheet" href="/vendor/bootstrap-icons/bootstrap-icons.min.css"><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0e0f14"><link rel="apple-touch-icon" href="/icon-192.png"></head>
 <body>
-<div id="gate"><form class="box" id="gateForm" autocomplete="off"><h2 id="gateTitle">🎬 Entrar a la sala</h2>
+<div id="gate"><form class="box" id="gateForm" autocomplete="off"><h2 id="gateTitle"><i class="bi bi-film"></i> Entrar a la sala</h2>
 <p class="mut" id="gateRoom" style="margin:0 0 10px"></p>
 <div id="gateFields">
 <input type="text" id="nameIn" autocomplete="off" placeholder="Tu nombre" maxlength="24" required autofocus>
-<input type="text" id="pwIn" class="secret" placeholder="Clave de la sala" maxlength="64" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore autocapitalize="off" spellcheck="false" style="display:none;margin-top:8px">
+<div class="pwwrap" style="margin-top:8px"><input type="text" id="pwIn" class="secret" placeholder="Clave de la sala" maxlength="64" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore autocapitalize="off" spellcheck="false" style="display:none"><button type="button" class="eye" title="Mostrar u ocultar la clave" aria-label="Mostrar u ocultar la clave"><i class="bi bi-eye-fill"></i></button></div>
 <button class="btn" id="gateBtn" style="width:100%;margin-top:12px">Entrar</button>
 </div>
 <div class="err" id="gateErr" style="margin-top:8px"></div>
-<a href="/" class="lnk">← Volver al inicio</a></form></div>
-<div id="lobby"><div class="box wide"><h2 id="lobbyTitle">⏳ Esperando que el dueño te acepte…</h2>
+<a href="/" class="lnk"><i class="bi bi-arrow-left"></i> Volver al inicio</a></form></div>
+<div id="lobby"><div class="box wide"><h2 id="lobbyTitle"><i class="bi bi-hourglass-split"></i> Esperando que el dueño te acepte…</h2>
 <p class="mut" id="lobbyRoom" style="margin:0 0 12px"></p>
 <div class="lobbygrid">
- <div class="pv"><video id="pvVideo" autoplay playsinline muted></video><div id="pvOff">📷 Cámara apagada</div></div>
+ <div class="pv"><video id="pvVideo" autoplay playsinline muted></video><div id="pvOff"><i class="bi bi-camera-video-off-fill"></i>&nbsp;Cámara apagada</div></div>
  <div class="pvctl">
   <label>Micrófono</label><select id="pvMic"><option value="">Predeterminado</option></select>
   <div class="meter" title="Nivel de tu micrófono"><i id="pvMeter"></i></div>
   <label>Cámara</label><select id="pvCam"><option value="">Predeterminada</option></select>
-  <div class="row"><button type="button" class="btn sec" id="pvMicBtn">🎙 Probar micrófono</button><button type="button" class="btn sec" id="pvCamBtn">📹 Probar cámara</button></div>
+  <div class="row"><button type="button" class="btn sec" id="pvMicBtn"><i class="bi bi-mic-fill"></i> Probar micrófono</button><button type="button" class="btn sec" id="pvCamBtn"><i class="bi bi-camera-video-fill"></i> Probar cámara</button></div>
   <label class="chk"><input type="checkbox" id="pvAutoCall" checked> Unirme a la llamada al entrar</label>
  </div>
 </div>
@@ -28,30 +28,30 @@
  <div class="main">
   <div class="top">
    <span id="roomInfo" title="Nombre y código de la sala"><b id="roomName"></b> <button class="btn sec codechip" id="copyCode" title="Copiar código">····</button></span>
-   <button class="btn sec" id="copy">🔗 Link</button>
-   <div class="grow"><input type="text" id="ytUrl" autocomplete="off" placeholder="Pega un link de YouTube…"><button class="btn" id="ytGo">Reproducir</button><button class="btn sec" id="ytQ" title="Sumar a la cola">➕ Cola</button></div>
+   <button class="btn sec" id="copy"><i class="bi bi-link-45deg"></i> Link</button>
+   <div class="grow"><input type="text" id="ytUrl" autocomplete="off" placeholder="Pega un link de YouTube…"><button class="btn" id="ytGo">Reproducir</button><button class="btn sec" id="ytQ" title="Sumar a la cola"><i class="bi bi-plus-lg"></i> Cola</button></div>
    <select id="quality" title="Calidad de la transmisión" style="display:none"><option value="low">480p · ahorra datos</option><option value="med">720p</option><option value="sharp">1080p nítido · 24 fps (cine)</option><option value="high">1080p fluido · 30 fps</option></select>
-   <button class="btn red" id="share">🖥 Transmitir pantalla</button>
-   <span id="callBtns"><button class="btn sec" id="callAudio" title="Llamada de voz con la sala">🎙 Voz</button><button class="btn sec" id="callVideo" title="Videollamada con la sala">📹 Video</button></span>
-   <span id="callCtl" style="display:none"><button class="btn sec" id="mic" title="Micrófono">🎙</button><button class="btn sec" id="cam" title="Cámara">📹</button><button class="btn red" id="leave" title="Colgar la llamada">📞 Colgar</button></span>
-   <button class="btn sec" id="muteAll" style="display:none" title="Silencia el micrófono de todos (cada uno puede volver a activarlo)">🔇 Silenciar a todos</button>
-   <button class="btn sec" id="exit" title="Salir de la sala">🚪 Salir</button>
+   <button class="btn red" id="share"><i class="bi bi-display"></i> Transmitir pantalla</button>
+   <span id="callBtns"><button class="btn sec" id="callAudio" title="Llamada de voz con la sala"><i class="bi bi-mic-fill"></i> Voz</button><button class="btn sec" id="callVideo" title="Videollamada con la sala"><i class="bi bi-camera-video-fill"></i> Video</button></span>
+   <span id="callCtl" style="display:none"><button class="btn sec" id="mic" title="Micrófono"><i class="bi bi-mic-fill"></i></button><button class="btn sec" id="cam" title="Cámara"><i class="bi bi-camera-video-fill"></i></button><button class="btn red" id="leave" title="Colgar la llamada"><i class="bi bi-telephone-x-fill"></i> Colgar</button></span>
+   <button class="btn sec" id="muteAll" style="display:none" title="Silencia el micrófono de todos (cada uno puede volver a activarlo)"><i class="bi bi-volume-mute-fill"></i> Silenciar a todos</button>
+   <button class="btn sec" id="exit" title="Salir de la sala"><i class="bi bi-box-arrow-right"></i> Salir</button>
   </div>
   <div id="theater">
   <div class="stage">
    <div class="empty" id="empty"><div><h2>La sala está lista</h2><p>Pega un video de YouTube arriba o transmite tu pantalla<br>(Netflix, Disney+, Max, Prime… desde tu cuenta).<br><small>Consejo: elige la <b>pestaña</b> de la película y marca "compartir audio". Transmitir desde el celular no es posible, pero sí puedes verla.</small></p></div></div>
    <div id="yt"></div>
    <video id="screen" playsinline></video>
-   <button class="btn" id="tap">🔊 Toca para reproducir con sonido</button>
+   <button class="btn" id="tap"><i class="bi bi-volume-up-fill"></i> Toca para reproducir con sonido</button>
    <div id="callBar"></div><div id="floaty"></div><div id="cd"></div>
   </div>
-  <div id="stageBar"><button id="mute" title="Silenciar">🔊</button><input type="range" id="vol" min="0" max="100" value="100" title="Volumen de la película"><span id="stat" title="Calidad de la transmisión"></span><span class="grow"></span><span id="reacts"></span><button id="ready" title="Preguntar si están listos">✋ ¿Listos?</button><button id="count" title="Cuenta regresiva 3, 2, 1 y play">⏱</button><button id="cine" title="Modo cine (Esc para salir)">🎬</button><button id="full" title="Pantalla completa">⛶</button></div>
+  <div id="stageBar"><button id="mute" title="Silenciar"><i class="bi bi-volume-up-fill"></i></button><input type="range" id="vol" min="0" max="100" value="100" title="Volumen de la película"><span id="stat" title="Calidad de la transmisión"></span><span class="grow"></span><span id="reacts"></span><button id="ready" title="Preguntar si están listos"><i class="bi bi-hand-index-thumb"></i> ¿Listos?</button><button id="count" title="Cuenta regresiva 3, 2, 1 y play"><i class="bi bi-stopwatch"></i></button><button id="cine" title="Modo cine (Esc para salir)"><i class="bi bi-aspect-ratio"></i></button><button id="full" title="Pantalla completa"><i class="bi bi-arrows-fullscreen"></i></button></div>
   </div>
  </div>
  <aside class="side"><div id="reqs"></div><h3>En la sala</h3><div id="peers"></div><div id="qbox" style="display:none"><h3>Cola de videos</h3><div id="queue"></div></div><h3>Chat</h3><div id="chat"></div>
-  <form class="send" id="chatForm" autocomplete="off"><input type="text" id="chatIn" placeholder="Escribe un mensaje…" maxlength="500" autocomplete="off"><button class="btn">➤</button></form></aside>
+  <form class="send" id="chatForm" autocomplete="off"><input type="text" id="chatIn" placeholder="Escribe un mensaje…" maxlength="500" autocomplete="off"><button class="btn" aria-label="Enviar"><i class="bi bi-send-fill"></i></button></form></aside>
 </div><div id="toast"></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script src="/htmpcp.js"></script>
 <script src="/sala.js"></script>
-<script>if(!CSS.supports("-webkit-text-security","disc"))document.querySelectorAll(".secret").forEach(function(i){i.type="password";i.autocomplete="new-password"});if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{})</script></body></html>
+<script>if(!CSS.supports("-webkit-text-security","disc"))document.querySelectorAll(".secret").forEach(function(i){i.type="password";i.autocomplete="new-password";i.dataset.fb="1"});document.querySelectorAll(".eye").forEach(function(b){b.onclick=function(){var i=b.previousElementSibling,show=!b.classList.contains("on");b.classList.toggle("on",show);b.firstChild.className="bi "+(show?"bi-eye-slash-fill":"bi-eye-fill");if(i.dataset.fb)i.type=show?"text":"password";else i.classList.toggle("secret",!show)}});if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{})</script></body></html>

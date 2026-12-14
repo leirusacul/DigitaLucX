@@ -51,7 +51,7 @@ select{background:var(--panel2);color:var(--txt);border:1px solid #2c3042;border
 .tile .av{position:absolute;inset:0;display:none;place-items:center;font-size:34px;font-weight:700;background:linear-gradient(135deg,var(--acc),var(--acc2))}
 .tile.novid video{visibility:hidden}.tile.novid .av{display:grid}
 .tile .nm{position:absolute;left:0;right:0;bottom:0;padding:2px 6px;font-size:12px;background:#000a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile.muted .nm::after{content:" 🔇"}
+.tile.muted .nm::after{font-family:bootstrap-icons;content:" \f48e"}
 .tile.speak{outline:3px solid var(--ok)}
 body.cine .side,body.cine .top{display:none}
 body.cine .app{grid-template-columns:1fr;grid-template-rows:1fr}
@@ -103,3 +103,14 @@ input[type=password]:focus{border-color:var(--acc)}
 #stageBar #ready,#stageBar #count{font-size:13px}
 #ask{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--panel2);padding:10px 16px;border-radius:12px;z-index:10;box-shadow:0 6px 24px #0008}
 .secret{-webkit-text-security:disc}
+
+.bi{vertical-align:-.125em;line-height:1}.btn .bi{margin-right:2px}
+.gold{color:#ffc83d}
+.r-laugh{color:#ffd23f}.r-heart{color:#ff4d6d}.r-wow{color:#ffb703}.r-like{color:#4dabf7}.r-fire{color:#ff7a1a}.r-sad{color:#74c0fc}
+#reacts button .bi{margin:0}
+.pwwrap{position:relative}.pwwrap input{padding-right:40px}
+.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--mut);cursor:pointer;padding:6px;font-size:16px}
+.eye:hover{color:var(--txt)}.secret[style*="none"]+.eye{display:none}
+#cd .bi{font-size:120px}
+#stageBar button .bi{margin:0}
+.btn{white-space:nowrap}
