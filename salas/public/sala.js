@@ -1,6 +1,6 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  const code = location.pathname.split('/').pop();
+  const code = location.pathname.split('/').pop().toUpperCase();
   const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
   const QUALITY = { low: { h: 480, fps: 24, kbps: 1500 }, med: { h: 720, fps: 30, kbps: 4000 }, high: { h: 1080, fps: 30, kbps: 8000 }, sharp: { h: 1080, fps: 24, kbps: 8000, hint: 'detail', deg: 'maintain-resolution' } };
 
@@ -14,6 +14,12 @@
   // llamada
   let callStream = null, inCall = false, myCall = { mic: true, cam: false };
   const callPcs = new Map(), callMembers = new Map(), tiles = new Map();
+  // sala: dueño, sala de espera, silencios y dispositivos
+  let isOwner = false, phase = 'gate', leaving = false, roomName = '', joinInfo = { password: '' };
+  const owners = new Set(), localMuted = new Set(), reqs = new Map();
+  const prefs = JSON.parse(localStorage.getItem('devprefs') || '{}');
+  const audioC = () => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(prefs.mic ? { deviceId: { ideal: prefs.mic } } : {}) });
+  const videoC = () => ({ width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 }, ...(prefs.cam ? { deviceId: { ideal: prefs.cam } } : {}) });
 
   // ---------- util ----------
   const toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); };
@@ -27,7 +33,7 @@
       const c = document.createElement('span');
       const talking = id === myId ? inCall : callMembers.has(id);
       c.className = 'chip' + (id === myId ? ' me' : '') + (id === sharerId ? ' live' : '');
-      c.textContent = (id === sharerId ? '📺 ' : '') + (talking ? '📞 ' : '') + n; $('peers').append(c);
+      c.textContent = (owners.has(id) ? '👑 ' : '') + (id === sharerId ? '📺 ' : '') + (talking ? '📞 ' : '') + n; $('peers').append(c);
     }
   }
   const ytId = (u) => { const m = u.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/); return m ? m[1] : (/^[\w-]{11}$/.test(u) ? u : null); };
@@ -243,15 +249,23 @@
     let t = tiles.get(id);
     if (!t) {
       t = document.createElement('div'); t.className = 'tile' + (self ? ' me' : '');
-      t.innerHTML = '<video autoplay playsinline></video><div class="av"></div><div class="nm"></div>';
+      t.innerHTML = '<video autoplay playsinline></video><div class="av"></div><div class="nm"></div><button type="button" class="tmute"></button>';
+      t.querySelector('.tmute').onclick = () => { localMuted.has(id) ? localMuted.delete(id) : localMuted.add(id); t.querySelector('video').muted = localMuted.has(id); syncTileMute(id); };
       $('callBar').append(t); tiles.set(id, t);
     }
     const v = t.querySelector('video');
     if (v.srcObject !== stream) v.srcObject = stream;
-    v.muted = !!self; // tu propia voz nunca se reproduce
+    v.muted = !!self || localMuted.has(id); // tu propia voz nunca se reproduce; a quien silenciaste tampoco
+    syncTileMute(id);
     t.querySelector('.av').textContent = (name || '?')[0].toUpperCase();
     t.querySelector('.nm').textContent = name;
     updateTile(id); v.play().catch(() => {});
+  }
+  function syncTileMute(id) {
+    const t = tiles.get(id); if (!t) return;
+    const m = localMuted.has(id); t.classList.toggle('lm', m);
+    const b = t.querySelector('.tmute'); b.textContent = m ? '🔇' : '🔊';
+    b.title = m ? 'Volver a escuchar a esta persona' : 'No escuchar a esta persona (solo para ti)';
   }
   function updateTile(id) {
     const t = tiles.get(id); if (!t) return;
@@ -297,16 +311,16 @@
       }
     } catch (err) { console.warn(err); }
   }
-  async function joinCall(video) {
+  async function joinCall(video, existing) {
     if (inCall) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Tu navegador no permite micrófono/cámara (se necesita HTTPS).');
-    try {
-      callStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: video ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } } : false,
-      });
-    } catch { return toast('No se pudo acceder al ' + (video ? 'micrófono/cámara' : 'micrófono') + '. Revisa los permisos del navegador.'); }
-    inCall = true; myCall = { mic: true, cam: !!video };
+    if (existing) callStream = existing; // flujo ya probado en la sala de espera
+    else {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Tu navegador no permite micrófono/cámara (se necesita HTTPS).');
+      try { callStream = await navigator.mediaDevices.getUserMedia({ audio: audioC(), video: video ? videoC() : false }); }
+      catch { return toast('No se pudo acceder al ' + (video ? 'micrófono/cámara' : 'micrófono') + '. Revisa los permisos del navegador.'); }
+    }
+    const a = callStream.getAudioTracks()[0];
+    inCall = true; myCall = { mic: !!a && a.enabled, cam: callStream.getVideoTracks().length > 0 };
     addTile(myId, myName + ' (tú)', callStream, true);
     send({ t: 'call-join', ...myCall }); setCallUI(); renderPeers();
   }
@@ -323,23 +337,32 @@
     $('mic').classList.toggle('red', !myCall.mic); $('cam').classList.toggle('red', !myCall.cam);
   }
   function pushCallState() { send({ t: 'call-state', ...myCall }); updateTile(myId); setCallUI(); }
-  async function setVideoTrack(track) { // enciende/apaga la cámara sin cortar la llamada
+  async function setTrack(kind, track) { // enciende/apaga micrófono o cámara sin cortar la llamada
     for (const { pc } of callPcs.values()) {
-      const tr = pc.getTransceivers().find((t) => t.receiver.track.kind === 'video');
+      const tr = pc.getTransceivers().find((t) => t.receiver.track.kind === kind);
       if (tr) { if (track && tr.sender.setStreams) tr.sender.setStreams(callStream); await tr.sender.replaceTrack(track).catch(() => {}); if (track && (tr.direction === 'recvonly' || tr.direction === 'inactive')) tr.direction = 'sendrecv'; }
       else if (track) pc.addTrack(track, callStream);
     }
   }
-  $('mic').onclick = () => { const t = callStream && callStream.getAudioTracks()[0]; if (!t) return; myCall.mic = !myCall.mic; t.enabled = myCall.mic; pushCallState(); };
+  $('mic').onclick = async () => {
+    if (!inCall) return;
+    const t = callStream.getAudioTracks()[0];
+    if (t) { myCall.mic = !myCall.mic; t.enabled = myCall.mic; }
+    else { // entraste solo con cámara: consigue el micrófono ahora
+      try { const s = await navigator.mediaDevices.getUserMedia({ audio: audioC() }); const nt = s.getAudioTracks()[0]; callStream.addTrack(nt); myCall.mic = true; await setTrack('audio', nt); }
+      catch { return toast('No se pudo acceder al micrófono.'); }
+    }
+    pushCallState();
+  };
   $('cam').onclick = async () => {
     if (!inCall) return;
     if (myCall.cam) {
       const t = callStream.getVideoTracks()[0]; t && (t.stop(), callStream.removeTrack(t));
-      myCall.cam = false; await setVideoTrack(null);
+      myCall.cam = false; await setTrack('video', null);
     } else {
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } } });
-        const t = s.getVideoTracks()[0]; callStream.addTrack(t); myCall.cam = true; await setVideoTrack(t);
+        const s = await navigator.mediaDevices.getUserMedia({ video: videoC() });
+        const t = s.getVideoTracks()[0]; callStream.addTrack(t); myCall.cam = true; await setTrack('video', t);
         addTile(myId, myName + ' (tú)', callStream, true);
       } catch { return toast('No se pudo acceder a la cámara.'); }
     }
@@ -349,23 +372,118 @@
   $('callVideo').onclick = () => joinCall(true);
   $('leave').onclick = leaveCall;
 
+  // ---------- Sala de espera: probar cámara y micrófono ----------
+  const pv = { stream: null, mic: false, cam: false, ac: null, raf: 0 };
+  function pvStop(keep) {
+    cancelAnimationFrame(pv.raf); if (pv.ac) pv.ac.close().catch(() => {}); pv.ac = null;
+    if (!keep && pv.stream) pv.stream.getTracks().forEach((t) => t.stop());
+    pv.stream = null; $('pvMeter').style.width = '0'; $('pvVideo').srcObject = null;
+  }
+  function setPvBtns() {
+    $('pvMicBtn').textContent = pv.mic ? '🎙 Micrófono activado' : '🎙 Probar micrófono'; $('pvMicBtn').classList.toggle('red', pv.mic);
+    $('pvCamBtn').textContent = pv.cam ? '📹 Cámara activada' : '📹 Probar cámara'; $('pvCamBtn').classList.toggle('red', pv.cam);
+    $('pvOff').style.display = pv.cam ? 'none' : 'grid';
+  }
+  function startMeter(stream) {
+    try {
+      pv.ac = new (window.AudioContext || window.webkitAudioContext)();
+      const an = pv.ac.createAnalyser(); an.fftSize = 512;
+      pv.ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      const loop = () => { an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) { const d = (v - 128) / 128; sum += d * d; } $('pvMeter').style.width = Math.min(100, Math.sqrt(sum / buf.length) * 300) + '%'; pv.raf = requestAnimationFrame(loop); };
+      loop();
+    } catch { /* sin medidor */ }
+  }
+  async function fillDevices() {
+    try {
+      const ds = await navigator.mediaDevices.enumerateDevices();
+      const fill = (sel, kind, cur, def, label) => {
+        sel.innerHTML = ''; const o0 = document.createElement('option'); o0.value = ''; o0.textContent = def; sel.append(o0);
+        ds.filter((d) => d.kind === kind).forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || label + ' ' + (i + 1); sel.append(o); });
+        sel.value = [...sel.options].some((o) => o.value === cur) ? cur : '';
+      };
+      fill($('pvMic'), 'audioinput', prefs.mic, 'Predeterminado', 'Micrófono'); fill($('pvCam'), 'videoinput', prefs.cam, 'Predeterminada', 'Cámara');
+    } catch { /* ignorar */ }
+  }
+  async function pvRefresh() {
+    pvStop(false);
+    if (pv.mic || pv.cam) {
+      try { pv.stream = await navigator.mediaDevices.getUserMedia({ audio: pv.mic ? audioC() : false, video: pv.cam ? videoC() : false }); }
+      catch { toast('No se pudo acceder a tu ' + (pv.cam ? 'cámara/micrófono' : 'micrófono') + '. Revisa los permisos del navegador.'); pv.mic = pv.cam = false; }
+    }
+    if (pv.stream) { if (pv.cam) $('pvVideo').srcObject = pv.stream; if (pv.mic) startMeter(pv.stream); await fillDevices(); }
+    setPvBtns();
+  }
+  $('pvMicBtn').onclick = () => { pv.mic = !pv.mic; pvRefresh(); };
+  $('pvCamBtn').onclick = () => { pv.cam = !pv.cam; pvRefresh(); };
+  const savePrefs = () => localStorage.setItem('devprefs', JSON.stringify(prefs));
+  $('pvMic').onchange = () => { prefs.mic = $('pvMic').value; savePrefs(); if (pv.mic) pvRefresh(); };
+  $('pvCam').onchange = () => { prefs.cam = $('pvCam').value; savePrefs(); if (pv.cam) pvRefresh(); };
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('pvMicBtn').disabled = $('pvCamBtn').disabled = true; }
+
   // ---------- Conexión ----------
+  function showGate(err) { phase = 'gate'; $('gate').style.display = 'grid'; $('lobby').style.display = 'none'; $('gateFields').style.display = ''; $('gateBtn').disabled = false; $('gateErr').textContent = err || ''; }
+  function showBlock(msg, title) { showGate(msg); $('gateFields').style.display = 'none'; if (title) $('gateTitle').textContent = title; }
+  function beep() { try { const ac = new AudioContext(), o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.15); setTimeout(() => ac.close(), 400); } catch { /* sin sonido */ } }
+  function renderReqs() {
+    const box = $('reqs'); box.innerHTML = ''; box.classList.toggle('on', reqs.size > 0);
+    for (const [id, name] of reqs) {
+      const d = document.createElement('div'); d.className = 'rq';
+      const sp = document.createElement('span'), tag = document.createElement('b'); tag.textContent = 'Quiere entrar'; sp.append(tag, document.createTextNode(name));
+      const ok = document.createElement('button'), no = document.createElement('button');
+      ok.className = 'ok'; ok.textContent = '✔'; ok.title = 'Aceptar'; ok.onclick = () => send({ t: 'admit', id });
+      no.className = 'no'; no.textContent = '✖'; no.title = 'Rechazar'; no.onclick = () => send({ t: 'reject', id });
+      d.append(sp, ok, no); box.append(d);
+    }
+  }
   function connect() {
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-    ws.onopen = () => send({ t: 'join', room: code, name: myName });
-    ws.onclose = () => { toast('Conexión perdida. Reintentando…'); setTimeout(() => location.reload(), 3000); };
+    ws.onopen = () => send({ t: 'join', room: code, name: myName, password: joinInfo.password, ownerToken: localStorage.getItem('own_' + code) || undefined, rejoin: sessionStorage.getItem('rj_' + code) || undefined });
+    ws.onclose = () => {
+      if (leaving) return;
+      if (phase === 'in') { toast('Conexión perdida. Reintentando…'); setTimeout(() => location.reload(), 3000); }
+      else if (phase === 'waiting') { pvStop(false); showGate('Se perdió la conexión con el servidor. Vuelve a intentarlo.'); }
+    };
     ws.onmessage = (ev) => {
       const m = JSON.parse(ev.data);
       switch (m.t) {
-        case 'welcome':
-          myId = m.id; peers = new Map(m.peers.map((p) => [p.id, p.name])); sharerId = m.sharer;
-          (m.callPeers || []).forEach((p) => callMembers.set(p.id, { mic: p.mic, cam: p.cam })); renderPeers();
-          addMsg('Entraste a la sala. Comparte el link con tus amigos 🎉', 'sys');
+        case 'denied': {
+          pvStop(false); const r = m.reason;
+          if (r === 'password') { sessionStorage.removeItem('rj_' + code); $('pwIn').style.display = ''; $('pwIn').required = true; $('pwIn').value = ''; showGate('Clave incorrecta. Inténtalo de nuevo.'); }
+          else if (r === 'too-many') showGate('Demasiados intentos con clave incorrecta. Espera unos minutos.');
+          else if (r === 'full') showGate('La sala está llena.');
+          else if (r === 'rejected') showBlock('El dueño no aceptó tu entrada.', 'Entrada rechazada');
+          else showBlock('Esta sala ya no existe.', 'Sala no encontrada');
+          break;
+        }
+        case 'waiting':
+          phase = 'waiting'; $('gate').style.display = 'none'; $('lobby').style.display = 'grid';
+          $('lobbyRoom').textContent = (m.roomName || roomName) + ' · ' + code;
+          $('lobbyTitle').textContent = m.ownerOnline ? '⏳ Esperando que el dueño te acepte…' : '⏳ El dueño aún no está en la sala. Espera aquí…';
+          setPvBtns(); break;
+        case 'welcome': {
+          phase = 'in'; myId = m.id; isOwner = m.owner; roomName = m.roomName; sessionStorage.setItem('rj_' + code, m.rejoin);
+          peers = new Map(m.peers.map((p) => [p.id, p.name])); owners.clear(); m.peers.forEach((p) => p.owner && owners.add(p.id)); if (m.owner) owners.add(m.id);
+          sharerId = m.sharer; (m.callPeers || []).forEach((p) => callMembers.set(p.id, { mic: p.mic, cam: p.cam }));
+          const keep = $('lobby').style.display !== 'none' && pv.stream && $('pvAutoCall').checked ? pv.stream : null; // cámara/micrófono ya probados
+          pvStop(!!keep); $('lobby').style.display = 'none'; $('gate').style.display = 'none';
+          $('roomName').textContent = roomName; $('copyCode').textContent = code; document.title = roomName + ' · Sala de cine';
+          $('muteAll').style.display = isOwner ? '' : 'none';
+          reqs.clear(); (m.waiting || []).forEach((w) => reqs.set(w.id, w.name)); renderReqs();
+          renderPeers();
+          addMsg(isOwner ? 'Eres el dueño de la sala 👑 Comparte el código <b>' + code + '</b> o el link. Tú decides quién entra.' : 'Entraste a la sala 🎉', 'sys');
           if (m.mode === 'screen') { showMode('screen'); requestStream(); }
           else if (m.yt) loadYt(m.yt.videoId, m.yt.time, m.yt.playing);
+          if (keep) joinCall(null, keep);
           break;
-        case 'peer-join': peers.set(m.id, m.name); renderPeers(); addMsg(esc(m.name) + ' entró', 'sys'); break;
-        case 'peer-leave': addMsg(esc(peers.get(m.id) || 'Alguien') + ' salió', 'sys'); outPcs.get(m.id)?.close(); outPcs.delete(m.id); dropCallPeer(m.id); peers.delete(m.id); renderPeers(); break;
+        }
+        case 'wait-add': reqs.set(m.id, m.name); renderReqs(); beep(); toast(m.name + ' quiere entrar a la sala'); break;
+        case 'wait-remove': reqs.delete(m.id); renderReqs(); break;
+        case 'mute-all':
+          if (inCall && myCall.mic) { const t = callStream.getAudioTracks()[0]; if (t) t.enabled = false; myCall.mic = false; pushCallState(); toast('El dueño silenció a todos 🔇 (puedes activar tu micrófono otra vez)'); }
+          break;
+        case 'peer-join': peers.set(m.id, m.name); if (m.owner) owners.add(m.id); renderPeers(); addMsg(esc(m.name) + ' entró', 'sys'); break;
+        case 'peer-leave': addMsg(esc(peers.get(m.id) || 'Alguien') + ' salió', 'sys'); outPcs.get(m.id)?.close(); outPcs.delete(m.id); dropCallPeer(m.id); peers.delete(m.id); owners.delete(m.id); localMuted.delete(m.id); renderPeers(); break;
         case 'yt-load':
           if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; outPcs.forEach((p) => p.close()); outPcs.clear(); $('screen').srcObject = null; setShareBtn(); }
           inPc?.close(); inPc = null; sharerId = null; renderPeers();
@@ -394,6 +512,12 @@
       }
     };
   }
+  function leaveRoom() {
+    leaving = true;
+    try { leaveCall(); stopShare(); } catch { /* seguir saliendo */ }
+    send({ t: 'leave' }); sessionStorage.removeItem('rj_' + code);
+    setTimeout(() => { try { ws && ws.close(); } catch { /* ya cerrado */ } location.href = '/'; }, 150);
+  }
 
   // ---------- UI ----------
   if (!canShare) { // celulares: solo pueden ver
@@ -401,11 +525,15 @@
     $('share').title = 'Para transmitir usa Chrome, Edge, Brave o Firefox en una computadora';
   }
   $('gateForm').onsubmit = (e) => {
-    e.preventDefault(); myName = $('nameIn').value.trim() || 'Invitado';
-    localStorage.setItem('nombre', myName); $('gate').style.display = 'none'; connect();
+    e.preventDefault(); myName = $('nameIn').value.trim() || 'Invitado'; joinInfo = { password: $('pwIn').value };
+    localStorage.setItem('nombre', myName); $('gateErr').textContent = ''; $('gateBtn').disabled = true; connect();
   };
-  $('nameIn').value = localStorage.getItem('nombre') || '';
-  $('copy').onclick = () => navigator.clipboard.writeText(location.href).then(() => toast('Link copiado ✅'), () => prompt('Copia el link:', location.href));
+  const copyText = (txt, ok) => navigator.clipboard.writeText(txt).then(() => toast(ok), () => prompt('Cópialo:', txt));
+  $('copy').onclick = () => copyText(location.origin + '/sala/' + code, 'Link copiado ✅');
+  $('copyCode').onclick = () => copyText(code, 'Código ' + code + ' copiado ✅');
+  $('exit').onclick = leaveRoom;
+  $('lobbyLeave').onclick = () => { leaving = true; pvStop(false); try { ws && ws.close(); } catch { /* ya cerrado */ } location.href = '/'; };
+  $('muteAll').onclick = () => { send({ t: 'mute-all' }); toast('Silenciaste el micrófono de todos 🔇'); };
   $('ytGo').onclick = () => {
     const id = ytId($('ytUrl').value.trim());
     if (!id) return toast('Link de YouTube no válido');
@@ -414,5 +542,17 @@
   $('ytUrl').onkeydown = (e) => e.key === 'Enter' && $('ytGo').click();
   $('share').onclick = () => (localStream ? stopShare() : startShare());
   $('chatForm').onsubmit = (e) => { e.preventDefault(); const t = $('chatIn').value.trim(); if (t) send({ t: 'chat', text: t }); $('chatIn').value = ''; };
-  setCallUI(); setShareBtn();
+
+  // Arranque: ¿existe la sala? ¿necesita clave? Dueño y quien ya estaba dentro vuelven sin pasar por la compuerta.
+  (async function init() {
+    let info;
+    try { info = await (await fetch('/api/rooms/' + code)).json(); } catch { return showBlock('No se pudo conectar con el servidor.', 'Sin conexión'); }
+    if (!info.exists) return showBlock('Esta sala no existe o ya terminó.', 'Sala no encontrada');
+    roomName = info.name; $('gateRoom').textContent = info.name + ' · ' + code; document.title = info.name + ' · Sala de cine';
+    const tok = localStorage.getItem('own_' + code), rj = sessionStorage.getItem('rj_' + code), needPw = info.hasPassword && !tok && !rj;
+    $('pwIn').style.display = needPw ? '' : 'none'; $('pwIn').required = needPw;
+    $('nameIn').value = localStorage.getItem('nombre') || '';
+    if ((tok || rj) && $('nameIn').value) { myName = $('nameIn').value; $('gate').style.display = 'none'; connect(); }
+  })();
+  setCallUI(); setShareBtn(); setPvBtns();
 })();
