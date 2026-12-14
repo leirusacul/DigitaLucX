@@ -117,3 +117,11 @@ input[type=password]:focus{border-color:var(--acc)}
 
 .biglogo{display:block;margin:0 auto 14px;width:min(200px,50vw);height:auto;border-radius:28px;box-shadow:0 10px 40px #000a}
 .gatelogo{display:block;margin:0 0 10px;border-radius:16px}
+
+/* portada compacta: que entre en una pantalla sin scroll */
+.hero{min-height:100vh;min-height:100dvh;padding:14px}
+.brand{display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:8px}
+.brand .biglogo{width:84px;height:84px;margin:0;border-radius:18px;box-shadow:0 4px 18px #000a}
+.hero .brand h1{margin:0}
+.hero p{max-width:680px;margin-bottom:16px}
+.cards{margin-top:16px}.card{padding:12px 14px}
