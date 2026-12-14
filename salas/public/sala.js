@@ -81,7 +81,8 @@
 
   // ---------- Transmisión de pantalla (WebRTC) ----------
   async function startShare() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return toast('Tu navegador no permite compartir pantalla (usa Chrome/Edge/Firefox en computadora).');
+    if (!canShare) return;
+    toast('Haz clic en una pestaña o pantalla para elegirla y luego en "Compartir". Marca el audio.');
     try {
       localStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
     } catch { return; }
@@ -175,6 +176,11 @@
   }
 
   // ---------- UI ----------
+  const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  if (!canShare) { // celulares: solo pueden ver
+    $('share').disabled = true; $('share').textContent = '📱 Desde el celular solo puedes ver';
+    $('share').title = 'Para transmitir usa Chrome, Edge, Brave o Firefox en una computadora';
+  }
   $('gateForm').onsubmit = (e) => {
     e.preventDefault(); myName = $('nameIn').value.trim() || 'Invitado';
     localStorage.setItem('nombre', myName); $('gate').style.display = 'none'; connect();
