@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Salas de cine · Ver juntos</title><link rel="stylesheet" href="/style.css"></head>
+<body><div class="hero"><div>
+<h1>🎬 Mira <span class="grad">películas con amigos</span></h1>
+<p>Crea una sala, pasa el link y todos ven lo mismo al mismo tiempo. Si alguien pausa, se pausa para todos.</p>
+<a href="/nueva"><button class="btn" style="font-size:18px;padding:14px 28px">Crear sala</button></a>
+<form class="join" onsubmit="event.preventDefault();var v=this.c.value.trim().split('/').pop();if(v)location.href='/sala/'+v">
+<input type="text" name="c" placeholder="…o pega un link / código de sala"><button class="btn sec">Entrar</button></form>
+<div class="cards">
+<div class="card"><b>▶ YouTube sincronizado</b><span>Pega un link y todos lo reproducen en el mismo segundo.</span></div>
+<div class="card"><b>🖥 Transmitir pantalla</b><span>Quien tenga la cuenta de Netflix, Disney+, Max… comparte su pestaña y los demás la ven.</span></div>
+<div class="card"><b>💬 Chat</b><span>Comenten mientras ven, sin salir de la sala.</span></div>
+</div></div></div></body></html>
