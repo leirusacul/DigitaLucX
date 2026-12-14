@@ -7,6 +7,8 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
+app.set('trust proxy', 1);
+app.get('/health', (_req, res) => res.send('ok'));
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 
