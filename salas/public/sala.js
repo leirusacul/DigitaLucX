@@ -2,12 +2,12 @@
   const $ = (id) => document.getElementById(id);
   const code = location.pathname.split('/').pop();
   const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
-  const QUALITY = { low: { h: 480, fps: 24, kbps: 1200 }, med: { h: 720, fps: 30, kbps: 2800 }, high: { h: 1080, fps: 30, kbps: 6000 } };
+  const QUALITY = { low: { h: 480, fps: 24, kbps: 1500 }, med: { h: 720, fps: 30, kbps: 4000 }, high: { h: 1080, fps: 30, kbps: 8000 } };
 
   let ws, myId = null, myName = '', peers = new Map(), mode = 'none';
   let player = null, ytReady = false, pendingYt = null, ytLoaded = null;
   let applying = false, lastCtrl = 0, lastT = 0, lastCheck = 0;
-  let localStream = null, sharerId = null, quality = localStorage.getItem('calidad') || 'med';
+  let localStream = null, sharerId = null, quality = localStorage.getItem('calidad') || 'high';
   const outPcs = new Map(); // sharer -> viewer pcs
   let inPc = null, inQueue = [];
   let vol = +(localStorage.getItem('volumen') ?? 100), muted = false;
@@ -109,6 +109,29 @@
 
   // ---------- Transmisión de pantalla (WebRTC) ----------
   const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  // Sube la tasa inicial/mínima/máxima del video (Chrome arranca en ~300 kbps y tarda en subir) y pide audio estéreo de más calidad.
+  function tuneSdp(sdp, kbps, audioOnly) {
+    const nl = sdp.includes('\r\n') ? '\r\n' : '\n', lines = sdp.split(nl);
+    const V = ['VP8', 'VP9', 'H264', 'AV1', 'AV1X'], vpt = new Set(), apt = new Set(), hasFmtp = new Set();
+    let sec = '';
+    for (const l of lines) {
+      if (l.startsWith('m=')) sec = l.slice(2).split(' ')[0];
+      const r = l.match(/^a=rtpmap:(\d+) ([\w-]+)\//), f = l.match(/^a=fmtp:(\d+) /);
+      if (f) hasFmtp.add(f[1]);
+      if (r) { const c = r[2].toUpperCase(); if (sec === 'video' && V.includes(c)) vpt.add(r[1]); if (sec === 'audio' && c === 'OPUS') apt.add(r[1]); }
+    }
+    const xv = 'x-google-min-bitrate=' + Math.round(kbps * 0.25) + ';x-google-start-bitrate=' + Math.round(kbps * 0.7) + ';x-google-max-bitrate=' + kbps;
+    const xa = 'stereo=1;sprop-stereo=1;maxaveragebitrate=192000';
+    const out = [];
+    for (let l of lines) {
+      const f = l.match(/^a=fmtp:(\d+) /), r = l.match(/^a=rtpmap:(\d+) /);
+      if (f && vpt.has(f[1]) && !audioOnly && !l.includes('x-google-')) l += ';' + xv;
+      else if (f && apt.has(f[1]) && !l.includes('stereo=1')) l += ';' + xa;
+      out.push(l);
+      if (r && !hasFmtp.has(r[1])) { if (vpt.has(r[1]) && !audioOnly) out.push('a=fmtp:' + r[1] + ' ' + xv); else if (apt.has(r[1])) out.push('a=fmtp:' + r[1] + ' ' + xa); }
+    }
+    return out.join(nl);
+  }
   function setBitrate(pc) {
     const q = QUALITY[quality];
     pc.getSenders().forEach((s) => {
@@ -125,13 +148,26 @@
     outPcs.forEach(setBitrate);
   }
   $('quality').value = quality;
-  $('quality').onchange = () => { quality = $('quality').value; localStorage.setItem('calidad', quality); applyQuality(); toast('Calidad de transmisión: ' + $('quality').selectedOptions[0].text); };
+  $('quality').onchange = () => { quality = $('quality').value; localStorage.setItem('calidad', quality); applyQuality(); [...outPcs.keys()].forEach(onViewerRequest); toast('Calidad de transmisión: ' + $('quality').selectedOptions[0].text); };
+
+  // Indicador para el que transmite: qué resolución/tasa sale realmente y qué la limita
+  let lastBytes = 0, lastTs = 0;
+  setInterval(async () => {
+    if (!localStream || !outPcs.size) { $('qstat').textContent = ''; lastBytes = 0; return; }
+    const pc = outPcs.values().next().value; let o = null;
+    try { (await pc.getStats()).forEach((r) => { if (r.type === 'outbound-rtp' && r.kind === 'video') o = r; }); } catch { return; }
+    if (!o) return;
+    const kbps = lastBytes && o.timestamp > lastTs ? Math.round(((o.bytesSent - lastBytes) * 8) / (o.timestamp - lastTs)) : 0;
+    lastBytes = o.bytesSent; lastTs = o.timestamp;
+    const why = { bandwidth: 'tu subida de internet', cpu: 'tu computadora' }[o.qualityLimitationReason];
+    $('qstat').textContent = (o.frameHeight || '?') + 'p · ' + Math.round(o.framesPerSecond || 0) + ' fps · ' + (kbps / 1000).toFixed(1) + ' Mbps' + (why ? ' · limitado por ' + why : '');
+  }, 2000);
 
   async function startShare() {
     if (!canShare) return;
     toast('Haz clic en una pestaña o pantalla para elegirla y luego en "Compartir". Marca el audio.');
     try {
-      localStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+      localStream = await navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: true });
     } catch { return; }
     localStream.getVideoTracks()[0].addEventListener('ended', stopShare);
     sharerId = myId; send({ t: 'share-start' });
@@ -149,7 +185,7 @@
   }
   function setShareBtn() {
     $('share').textContent = localStream ? '⏹ Dejar de transmitir' : '🖥 Transmitir pantalla';
-    $('quality').style.display = localStream ? '' : 'none';
+    $('quality').style.display = localStream ? '' : 'none'; $('qstat').style.display = localStream ? '' : 'none';
   }
 
   async function onViewerRequest(from) { // soy el que transmite
@@ -159,7 +195,8 @@
     localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
     pc.onicecandidate = (e) => e.candidate && send({ t: 'signal', to: from, data: { cand: e.candidate } });
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) outPcs.delete(from); };
-    await pc.setLocalDescription(await pc.createOffer());
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription({ type: 'offer', sdp: tuneSdp(offer.sdp, QUALITY[quality].kbps) });
     setBitrate(pc);
     send({ t: 'signal', to: from, data: { sdp: pc.localDescription } });
   }
@@ -177,7 +214,8 @@
       inPc.onicecandidate = (e) => e.candidate && send({ t: 'signal', to: from, data: { cand: e.candidate } });
       await inPc.setRemoteDescription(d.sdp);
       for (const c of inQueue) await inPc.addIceCandidate(c).catch(() => {}); inQueue = [];
-      await inPc.setLocalDescription(await inPc.createAnswer());
+      const ans = await inPc.createAnswer();
+      await inPc.setLocalDescription({ type: 'answer', sdp: tuneSdp(ans.sdp, 0, true) });
       send({ t: 'signal', to: from, data: { sdp: inPc.localDescription } });
     } else if (d.sdp && d.sdp.type === 'answer') {
       await outPcs.get(from)?.setRemoteDescription(d.sdp);
