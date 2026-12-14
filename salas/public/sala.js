@@ -53,7 +53,7 @@
   $('vol').oninput = () => { vol = +$('vol').value; muted = false; localStorage.setItem('volumen', vol); applyVol(); };
   $('mute').onclick = () => { muted = !muted; applyVol(); };
   if (!document.fullscreenEnabled) $('full').style.display = 'none';
-  $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.querySelector('.stage').requestFullscreen().catch(() => {}));
+  $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('theater').requestFullscreen().catch(() => {}));
   const cine = (on) => { document.body.classList.toggle('cine', on); $('cine').textContent = on ? '🗗' : '🎬'; };
   $('cine').onclick = () => cine(!document.body.classList.contains('cine'));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cine(false); });
@@ -62,9 +62,13 @@
   window.onYouTubeIframeAPIReady = () => {
     player = new YT.Player('yt', {
       width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin },
-      events: { onReady: () => { ytReady = true; applyVol(); if (pendingYt) { const p = pendingYt; pendingYt = null; loadYt(p.videoId, p.time, p.playing); } }, onStateChange: onYtState },
+      events: { onReady: () => { ytReady = true; applyVol(); if (pendingYt) { const p = pendingYt; pendingYt = null; loadYt(p.videoId, p.time, p.playing); } }, onStateChange: onYtState, onError: onYtError },
     });
   };
+  function onYtError(e) {
+    const bloqueado = [101, 150].includes(e.data);
+    toast(bloqueado ? 'Ese video no permite reproducirse fuera de YouTube (el dueño lo bloqueó). Prueba con otro.' : e.data === 100 ? 'Ese video no existe o es privado.' : 'YouTube no pudo reproducir el video (error ' + e.data + ').');
+  }
   function loadYt(videoId, time = 0, playing = true) {
     if (!ytReady) { pendingYt = { videoId, time, playing }; showMode('youtube'); return; }
     showMode('youtube'); ytLoaded = videoId;
@@ -100,6 +104,8 @@
   setInterval(() => {
     if (mode === 'youtube' && ytReady && player && Date.now() - lastCtrl < 60000 && player.getPlayerState() === 1) send({ t: 'yt-tick', time: player.getCurrentTime() });
   }, 5000);
+
+  if (window.YT && window.YT.Player && !player) window.onYouTubeIframeAPIReady();
 
   // ---------- Transmisión de pantalla (WebRTC) ----------
   const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
