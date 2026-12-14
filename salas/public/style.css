@@ -114,3 +114,6 @@ input[type=password]:focus{border-color:var(--acc)}
 #cd .bi{font-size:120px}
 #stageBar button .bi{margin:0}
 .btn{white-space:nowrap}
+
+.biglogo{display:block;margin:0 auto 14px;width:min(200px,50vw);height:auto;border-radius:28px;box-shadow:0 10px 40px #000a}
+.gatelogo{display:block;margin:0 0 10px;border-radius:16px}
