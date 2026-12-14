@@ -53,7 +53,7 @@ app.get('/health', (_req, res) => res.send('ok'));
 app.post('/api/rooms', (req, res) => {
   if (limited('create:' + req.ip, 10, 3600e3)) return res.status(429).json({ error: 'Creaste demasiadas salas. Intenta más tarde.' });
   if (rooms.size >= 2000) return res.status(503).json({ error: 'El servidor está lleno, intenta más tarde.' });
-  const name = clean(req.body && req.body.name, 40) || 'Sala de cine';
+  const name = clean(req.body && req.body.name, 40) || 'Noche de peli';
   const pw = String((req.body && req.body.password) ?? '').slice(0, 64);
   const code = newCode();
   if (!code) return res.status(503).json({ error: 'No se pudo crear la sala.' });

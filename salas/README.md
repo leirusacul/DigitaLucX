@@ -1,4 +1,4 @@
-# Tu Cine en Casa
+# Peli y Mate
 
 Ver videos juntos: YouTube sincronizado + transmisión de pantalla (WebRTC) + chat.
 

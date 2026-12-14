@@ -467,7 +467,7 @@
           sharerId = m.sharer; (m.callPeers || []).forEach((p) => callMembers.set(p.id, { mic: p.mic, cam: p.cam }));
           const keep = $('lobby').style.display !== 'none' && pv.stream && $('pvAutoCall').checked ? pv.stream : null; // cámara/micrófono ya probados
           pvStop(!!keep); $('lobby').style.display = 'none'; $('gate').style.display = 'none';
-          $('roomName').textContent = roomName; $('copyCode').textContent = code; document.title = roomName + ' · Tu Cine en Casa';
+          $('roomName').textContent = roomName; $('copyCode').textContent = code; document.title = roomName + ' · Peli y Mate';
           $('muteAll').style.display = isOwner ? '' : 'none';
           reqs.clear(); (m.waiting || []).forEach((w) => reqs.set(w.id, w.name)); renderReqs();
           renderPeers();
@@ -548,7 +548,7 @@
     let info;
     try { info = await (await fetch('/api/rooms/' + code)).json(); } catch { return showBlock('No se pudo conectar con el servidor.', 'Sin conexión'); }
     if (!info.exists) return showBlock('Esta sala no existe o ya terminó.', 'Sala no encontrada');
-    roomName = info.name; $('gateRoom').textContent = info.name + ' · ' + code; document.title = info.name + ' · Tu Cine en Casa';
+    roomName = info.name; $('gateRoom').textContent = info.name + ' · ' + code; document.title = info.name + ' · Peli y Mate';
     const tok = localStorage.getItem('own_' + code), rj = sessionStorage.getItem('rj_' + code), needPw = info.hasPassword && !tok && !rj;
     $('pwIn').style.display = needPw ? '' : 'none'; $('pwIn').required = needPw;
     $('nameIn').value = localStorage.getItem('nombre') || '';
