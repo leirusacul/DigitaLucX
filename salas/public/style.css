@@ -133,3 +133,4 @@ input[type=password]:focus{border-color:var(--acc)}
  .card b .bi{display:block;font-size:24px;margin:0 0 4px}
  .card span{display:none}
 }
+.okc{color:var(--ok)}

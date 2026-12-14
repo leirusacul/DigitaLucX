@@ -117,9 +117,9 @@ app.use(express.static(path.join(__dirname, 'public')));
 // ---------- WebSocket ----------
 function welcome(r, c) {
   return {
-    t: 'welcome', id: c.id, owner: c.owner, roomName: r.name, code: r.code, rejoin: c.rejoin,
+    t: 'welcome', id: c.id, owner: c.owner, share: !!(c.owner || c.canShare), roomName: r.name, code: r.code, rejoin: c.rejoin,
     mode: r.mode, sharer: r.sharer,
-    peers: [...r.peers].filter(([i]) => i !== c.id).map(([id, p]) => ({ id, name: p.name, owner: p.owner })),
+    peers: [...r.peers].filter(([i]) => i !== c.id).map(([id, p]) => ({ id, name: p.name, owner: p.owner, share: !!(p.owner || p.canShare) })),
     callPeers: [...r.call].map((id) => ({ id, ...r.peers.get(id).state })),
     yt: r.yt ? { ...r.yt, time: currentTime(r.yt) } : null, queue: r.queue,
     waiting: c.owner ? [...r.waiting.values()].map((w) => ({ id: w.id, name: w.name })) : [],
@@ -130,9 +130,9 @@ function admit(r, c) {
   r.waiting.delete(c.id);
   r.peers.set(c.id, c); c.status = 'in'; r.emptySince = null;
   c.rejoin = crypto.randomBytes(16).toString('hex');
-  r.tokens.set(c.rejoin, { exp: Date.now() + REJOIN_MS, owner: !!c.owner });
+  r.tokens.set(c.rejoin, { exp: Date.now() + REJOIN_MS, owner: !!c.owner, share: !!c.canShare });
   send(c.ws, welcome(r, c));
-  broadcast(r, { t: 'peer-join', id: c.id, name: c.name, owner: c.owner }, c.id);
+  broadcast(r, { t: 'peer-join', id: c.id, name: c.name, owner: c.owner, share: !!(c.owner || c.canShare) }, c.id);
   if (c.owner) pingWaiting(r);
 }
 
@@ -173,6 +173,7 @@ wss.on('connection', (ws, req) => {
         if (r.waiting.size >= MAX_WAITING) return deny('full');
       } else if (r.peers.size >= MAX_PEERS) return deny('full');
       c.room = r; c.owner = isOwner || (rejoinOk && !!tk.owner); // co-dueño: conserva el rol al reconectar
+      c.canShare = rejoinOk && !!tk.share; // permiso de transmitir: se conserva al reconectar
       if (isOwner || rejoinOk) {
         if (r.peers.size >= MAX_PEERS) return deny('full');
         admit(r, c);
@@ -204,6 +205,16 @@ wss.on('connection', (ws, req) => {
         if (!v || v.owner) return;
         if (v.rejoin) room.tokens.delete(v.rejoin);
         send(v.ws, { t: 'kicked', code: 409 }); v.ws.close();
+        break;
+      }
+      case 'grant': { // el dueño da o quita el permiso de transmitir a cada miembro
+        if (!c.owner) return;
+        const v = room.peers.get(String(m.id));
+        if (!v || v.owner) return;
+        v.canShare = !!m.value;
+        const tk3 = room.tokens.get(v.rejoin); if (tk3) tk3.share = v.canShare;
+        if (!v.canShare && room.sharer === v.id) { room.sharer = null; room.mode = room.yt ? 'youtube' : 'none'; for (const p of room.peers.values()) send(p.ws, { t: 'share-stop', id: v.id }); }
+        for (const p of room.peers.values()) send(p.ws, { t: 'perm', id: v.id, share: v.canShare });
         break;
       }
       case 'promote': { // el dueño nombra co-dueño: puede aceptar, silenciar y expulsar
@@ -288,6 +299,7 @@ wss.on('connection', (ws, req) => {
         broadcast(room, { t: 'yt-tick', time: room.yt.time, playing: room.yt.playing }, c.id);
         break;
       case 'share-start':
+        if (!c.owner && !c.canShare) { send(ws, { t: 'error', code: 405, msg: 'Todavía no te dieron el mate: pedile permiso al dueño para transmitir.' }); return; }
         if (room.sharer && room.sharer !== c.id) { send(ws, { t: 'error', code: 409, msg: 'Ya hay una cebada en curso: otra persona está transmitiendo.' }); return; }
         room.sharer = c.id; room.mode = 'screen';
         broadcast(room, { t: 'share-start', id: c.id }, c.id);

@@ -28,3 +28,6 @@ El dueño puede nombrar co-dueño (👑) o expulsar (✖) desde la lista "En la 
 
 ## Iconos
 Todos los iconos son de [Bootstrap Icons](https://icons.getbootstrap.com/) (MIT), incluidos en `public/vendor/bootstrap-icons` para no depender de un CDN. Las claves tienen un ojito para mostrarlas u ocultarlas.
+
+## Permiso para transmitir
+Solo el dueño y los co-dueños pueden transmitir pantalla. Para el resto, el dueño habilita o quita el permiso miembro por miembro con el botón de pantalla en la lista "En la sala"; si se lo quita mientras transmite, la transmisión se corta. El permiso se conserva si la persona recarga.

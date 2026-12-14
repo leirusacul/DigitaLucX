@@ -16,6 +16,7 @@
   let callStream = null, inCall = false, myCall = { mic: true, cam: false };
   const callPcs = new Map(), callMembers = new Map(), tiles = new Map();
   // sala: dueño, sala de espera, silencios y dispositivos
+  let myShare = false; const sharePerm = new Set(); // permiso de transmitir (el dueño siempre puede)
   let isOwner = false, phase = 'gate', leaving = false, roomName = '', joinInfo = { password: '' };
   const owners = new Set(), localMuted = new Set(), reqs = new Map();
   const prefs = JSON.parse(localStorage.getItem('devprefs') || '{}');
@@ -37,9 +38,10 @@
       const talking = id === myId ? inCall : callMembers.has(id);
       c.className = 'chip' + (id === myId ? ' me' : '') + (id === sharerId ? ' live' : '');
       c.innerHTML = (owners.has(id) ? I('star-fill', 'gold') + ' ' : '') + (id === sharerId ? I('broadcast') + ' ' : '') + (talking ? I('telephone-fill') + ' ' : '') + esc(n); $('peers').append(c);
-      if (isOwner && id !== myId && !owners.has(id)) { // el dueño puede nombrar co-dueño o expulsar
+      if (isOwner && id !== myId && !owners.has(id)) { // el dueño puede dar permiso de transmitir, nombrar co-dueño o expulsar
         const mk = (txt, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chipbtn'; b.innerHTML = txt; b.title = title; b.onclick = fn; c.append(' ', b); };
         mk(I('star-fill', 'gold'), 'Nombrar co-dueño', () => confirm('¿Nombrar co-dueño a ' + n + '? Va a poder aceptar gente, silenciar y expulsar.') && send({ t: 'promote', id }));
+        mk(I(sharePerm.has(id) ? 'display-fill' : 'display', sharePerm.has(id) ? 'okc' : ''), sharePerm.has(id) ? 'Quitar permiso para transmitir' : 'Dar permiso para transmitir', () => send({ t: 'grant', id, value: !sharePerm.has(id) }));
         mk(I('x-lg'), 'Expulsar de la sala', () => confirm('¿Expulsar a ' + n + ' de la sala?') && send({ t: 'kick', id }));
       }
     }
@@ -191,6 +193,7 @@
   }, 2000);
 
   async function startShare() {
+    if (!isOwner && !myShare) return toast(HT.msg(405, 'Todavía no te dieron el mate: pedile permiso al dueño para transmitir.'));
     if (!canShare) return toast(HT.msg(418, 'Soy una tetera, no puedo transmitir pantalla desde acá. Usá Chrome, Edge, Brave o Firefox en una computadora.'));
     toast('Haz clic en una pestaña o pantalla para elegirla y luego en "Compartir". Marca el audio.');
     try {
@@ -211,8 +214,10 @@
     $('screen').srcObject = null; showMode(ytLoaded ? 'youtube' : 'none'); renderPeers(); setShareBtn(); applyVol();
   }
   function setShareBtn() {
-    $('share').innerHTML = localStream ? I('stop-fill') + ' Dejar de transmitir' : I('display') + ' Transmitir pantalla';
+    $('share').innerHTML = localStream ? I('stop-fill') + ' Dejar de transmitir' : !canShare ? I('phone') + ' Desde el celular solo podés ver' : I('display') + ' Transmitir pantalla';
     $('quality').style.display = localStream ? '' : 'none';
+    $('share').style.opacity = (canShare && (isOwner || myShare)) || localStream ? '' : '.55';
+    $('share').title = isOwner || myShare ? '' : 'Pedile permiso al dueño para transmitir';
   }
 
   async function onViewerRequest(from) { // soy el que transmite
@@ -472,12 +477,12 @@
           setPvBtns(); break;
         case 'welcome': {
           phase = 'in'; myId = m.id; isOwner = m.owner; roomName = m.roomName; sessionStorage.setItem('rj_' + code, m.rejoin);
-          peers = new Map(m.peers.map((p) => [p.id, p.name])); owners.clear(); m.peers.forEach((p) => p.owner && owners.add(p.id)); if (m.owner) owners.add(m.id);
+          peers = new Map(m.peers.map((p) => [p.id, p.name])); myShare = !!m.share; sharePerm.clear(); m.peers.forEach((p) => p.share && !p.owner && sharePerm.add(p.id)); owners.clear(); m.peers.forEach((p) => p.owner && owners.add(p.id)); if (m.owner) owners.add(m.id);
           sharerId = m.sharer; (m.callPeers || []).forEach((p) => callMembers.set(p.id, { mic: p.mic, cam: p.cam }));
           const keep = $('lobby').style.display !== 'none' && pv.stream && $('pvAutoCall').checked ? pv.stream : null; // cámara/micrófono ya probados
           pvStop(!!keep); $('lobby').style.display = 'none'; $('gate').style.display = 'none';
           $('roomName').textContent = roomName; $('copyCode').textContent = code; document.title = roomName + ' · Peli y Mate';
-          $('muteAll').style.display = isOwner ? '' : 'none';
+          $('muteAll').style.display = isOwner ? '' : 'none'; setShareBtn();
           reqs.clear(); (m.waiting || []).forEach((w) => reqs.set(w.id, w.name)); renderReqs();
           renderPeers(); renderQueue(m.queue || []);
           addMsg(isOwner ? 'Eres el dueño de la sala ' + I('star-fill', 'gold') + ' Comparte el código <b>' + code + '</b> o el link. Tú decides quién entra.' : 'Entraste a la sala', 'sys');
@@ -488,16 +493,23 @@
         }
         case 'wait-add': reqs.set(m.id, m.name); renderReqs(); beep(); toast(m.name + ' quiere entrar a la sala'); break;
         case 'wait-remove': reqs.delete(m.id); renderReqs(); break;
+        case 'perm':
+          m.share ? sharePerm.add(m.id) : sharePerm.delete(m.id);
+          if (m.id === myId) {
+            myShare = m.share; setShareBtn();
+            if (m.share) toast('El dueño te dio permiso para transmitir'); else { toast('El dueño te quitó el permiso para transmitir'); if (localStream) stopShare(); }
+          }
+          renderPeers(); break;
         case 'kicked': leaving = true; sessionStorage.removeItem('rj_' + code); sessionStorage.setItem('flash_' + code, HT.msg(409, 'La yerba ya se lavó: el cebador te sacó de la sala.')); location.reload(); break;
         case 'owner-add':
           owners.add(m.id); peers.has(m.id) && addMsg(esc(peers.get(m.id)) + ' ahora es co-dueño ' + I('star-fill', 'gold'), 'sys');
-          if (m.id === myId) { isOwner = true; $('muteAll').style.display = ''; reqs.clear(); (m.waiting || []).forEach((w) => reqs.set(w.id, w.name)); renderReqs(); addMsg('Ahora sos co-dueño ' + I('star-fill', 'gold') + ': podés aceptar gente, silenciar y expulsar.', 'sys'); }
+          if (m.id === myId) { isOwner = true; setShareBtn(); $('muteAll').style.display = ''; reqs.clear(); (m.waiting || []).forEach((w) => reqs.set(w.id, w.name)); renderReqs(); addMsg('Ahora sos co-dueño ' + I('star-fill', 'gold') + ': podés aceptar gente, silenciar y expulsar.', 'sys'); }
           renderPeers(); break;
         case 'mute-all':
           if (inCall && myCall.mic) { const t = callStream.getAudioTracks()[0]; if (t) t.enabled = false; myCall.mic = false; pushCallState(); toast('El dueño silenció a todos (puedes activar tu micrófono otra vez)'); }
           break;
-        case 'peer-join': peers.set(m.id, m.name); if (m.owner) owners.add(m.id); renderPeers(); addMsg(esc(m.name) + ' entró', 'sys'); break;
-        case 'peer-leave': addMsg(esc(peers.get(m.id) || 'Alguien') + ' salió', 'sys'); outPcs.get(m.id)?.close(); outPcs.delete(m.id); dropCallPeer(m.id); peers.delete(m.id); owners.delete(m.id); localMuted.delete(m.id); renderPeers(); break;
+        case 'peer-join': peers.set(m.id, m.name); if (m.owner) owners.add(m.id); if (m.share && !m.owner) sharePerm.add(m.id); renderPeers(); addMsg(esc(m.name) + ' entró', 'sys'); break;
+        case 'peer-leave': addMsg(esc(peers.get(m.id) || 'Alguien') + ' salió', 'sys'); outPcs.get(m.id)?.close(); outPcs.delete(m.id); dropCallPeer(m.id); peers.delete(m.id); owners.delete(m.id); sharePerm.delete(m.id); localMuted.delete(m.id); renderPeers(); break;
         case 'yt-load':
           if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; outPcs.forEach((p) => p.close()); outPcs.clear(); $('screen').srcObject = null; setShareBtn(); }
           inPc?.close(); inPc = null; sharerId = null; renderPeers();
