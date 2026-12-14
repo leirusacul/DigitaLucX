@@ -125,3 +125,11 @@ input[type=password]:focus{border-color:var(--acc)}
 .hero .brand h1{margin:0}
 .hero p{max-width:680px;margin-bottom:16px}
 .cards{margin-top:16px}.card{padding:12px 14px}
+/* celular: las 3 tarjetas en una sola fila, solo icono y título */
+@media(max-width:600px){
+ .cards{flex-wrap:nowrap;gap:8px;margin-top:14px}
+ .card{width:auto;flex:1;min-width:0;padding:10px 6px;text-align:center}
+ .card b{font-size:12px;margin:0;line-height:1.25}
+ .card b .bi{display:block;font-size:24px;margin:0 0 4px}
+ .card span{display:none}
+}
