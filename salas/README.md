@@ -31,3 +31,6 @@ Todos los iconos son de [Bootstrap Icons](https://icons.getbootstrap.com/) (MIT)
 
 ## Permiso para transmitir
 Solo el dueño y los co-dueños pueden transmitir pantalla. Para el resto, el dueño habilita o quita el permiso miembro por miembro con el botón de pantalla en la lista "En la sala"; si se lo quita mientras transmite, la transmisión se corta. El permiso se conserva si la persona recarga.
+
+## Cuando se va el dueño
+Al tocar "Salir", el dueño elige entre irse solo o cerrar la sala para todos. Si se va y hay más gente (y no queda otro dueño), tiene que elegir a quién deja a cargo, que pasa a ser dueño. Si cierra la sala, todos reciben el aviso y la sala deja de existir.

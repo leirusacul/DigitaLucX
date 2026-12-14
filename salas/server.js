@@ -199,6 +199,13 @@ wss.on('connection', (ws, req) => {
         notifyOwners(room, { t: 'wait-remove', id: w.id });
         break;
       }
+      case 'close-room': { // el dueño cierra la sala para todos
+        if (!c.owner) return;
+        const all = [...room.peers.values(), ...room.waiting.values()];
+        rooms.delete(room.code);
+        for (const p of all) { send(p.ws, p.status === 'waiting' ? { t: 'denied', reason: 'closed', code: 432 } : { t: 'closed', code: 432 }); p.ws.close(); }
+        break;
+      }
       case 'kick': { // el dueño expulsa a alguien (no a otro dueño)
         if (!c.owner) return;
         const v = room.peers.get(String(m.id));
@@ -367,5 +374,10 @@ setInterval(() => wss.clients.forEach((s) => s.readyState === 1 && s.ping()), 25
 
 // Cualquier fallo no previsto responde con el error del protocolo
 app.use((err, _req, res, _next) => { console.error(err); htErr(res, 500, 500); });
+
+// Conexiones HTTP persistentes más largas que las del proxy (evita cortes esporádicos 502/504) y errores a los logs en vez de tumbar el proceso
+server.keepAliveTimeout = 65e3; server.headersTimeout = 66e3;
+process.on('uncaughtException', (e) => console.error('uncaughtException', e));
+process.on('unhandledRejection', (e) => console.error('unhandledRejection', e));
 
 server.listen(PORT, () => console.log('Salas de cine en http://localhost:' + PORT));

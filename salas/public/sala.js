@@ -500,6 +500,10 @@
             if (m.share) toast('El dueño te dio permiso para transmitir'); else { toast('El dueño te quitó el permiso para transmitir'); if (localStream) stopShare(); }
           }
           renderPeers(); break;
+        case 'closed': // el dueño cerró la sala
+          leaving = true; try { leaveCall(); stopShare(); } catch { /* seguir */ }
+          sessionStorage.removeItem('rj_' + code); try { ws.close(); } catch { /* ya cerrado */ }
+          $('leaveDlg').style.display = 'none'; showBlock(HT.msg(432, 'No hay yerba en esta sala: el dueño la cerró.'), HT.tag(432)); break;
         case 'kicked': leaving = true; sessionStorage.removeItem('rj_' + code); sessionStorage.setItem('flash_' + code, HT.msg(409, 'La yerba ya se lavó: el cebador te sacó de la sala.')); location.reload(); break;
         case 'owner-add':
           owners.add(m.id); peers.has(m.id) && addMsg(esc(peers.get(m.id)) + ' ahora es co-dueño ' + I('star-fill', 'gold'), 'sys');
@@ -608,7 +612,30 @@
   const copyText = (txt, ok) => navigator.clipboard.writeText(txt).then(() => toast(ok), () => prompt('Cópialo:', txt));
   $('copy').onclick = () => copyText(location.origin + '/sala/' + code, 'Link copiado');
   $('copyCode').onclick = () => copyText(code, 'Código ' + code + ' copiado');
-  $('exit').onclick = leaveRoom;
+  // el dueño que se va: cerrar la sala para todos, o irse y dejar a alguien a cargo
+  function closeRoom() {
+    leaving = true;
+    try { leaveCall(); stopShare(); } catch { /* seguir */ }
+    send({ t: 'close-room' }); sessionStorage.removeItem('rj_' + code); localStorage.removeItem('own_' + code);
+    setTimeout(() => { try { ws && ws.close(); } catch { /* ya cerrado */ } location.href = '/'; }, 150);
+  }
+  function leaveDlg(title, text, btns) {
+    $('ldTitle').textContent = title; $('ldText').textContent = text; $('ldBtns').innerHTML = '';
+    btns.forEach(([label, cls, fn]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn; $('ldBtns').append(b); });
+    $('leaveDlg').style.display = 'grid';
+  }
+  const closeDlg = () => ($('leaveDlg').style.display = 'none');
+  function ownerExit() {
+    const others = [...peers.keys()], otherOwner = others.some((id) => owners.has(id));
+    const askLeave = () => {
+      if (!others.length || otherOwner) { closeDlg(); return leaveRoom(); }
+      leaveDlg('¿Quién queda a cargo?', 'Antes de irte, elegí a quién dejás como dueño. Va a poder aceptar gente, silenciar y expulsar.',
+        [...others.map((id) => [peers.get(id), 'sec', () => { send({ t: 'promote', id }); closeDlg(); leaveRoom(); }]), ['Volver', 'sec', () => ownerExit()]]);
+    };
+    leaveDlg('¿Qué querés hacer?', 'Sos dueño de la sala. Podés irte vos solo o cerrarla para todos.',
+      [['Irme yo solo', '', askLeave], ['Cerrar la sala para todos', 'red', () => { closeDlg(); closeRoom(); }], ['Cancelar', 'sec', closeDlg]]);
+  }
+  $('exit').onclick = () => (isOwner ? ownerExit() : leaveRoom());
   $('lobbyLeave').onclick = () => { leaving = true; pvStop(false); try { ws && ws.close(); } catch { /* ya cerrado */ } location.href = '/'; };
   $('muteAll').onclick = () => { send({ t: 'mute-all' }); toast('Silenciaste el micrófono de todos'); };
   $('ytGo').onclick = () => {

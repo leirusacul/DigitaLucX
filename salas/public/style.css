@@ -153,3 +153,8 @@ input[type=password]:focus{border-color:var(--acc)}
  body.cine .main{flex:1}body.cine #theater{flex:1}body.cine .stage{aspect-ratio:auto;flex:1}
 }
 #theater:fullscreen .stage{aspect-ratio:auto;flex:1}
+
+#leaveDlg{position:fixed;inset:0;background:#000c;display:none;place-items:center;z-index:11;padding:12px}
+#leaveDlg .box{background:var(--panel);padding:24px;border-radius:16px;width:min(380px,92vw)}
+#leaveDlg h2{margin:0 0 8px}#leaveDlg p{margin:0 0 14px}
+#ldBtns{display:flex;flex-direction:column;gap:8px}#ldBtns .btn{width:100%}
